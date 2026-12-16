@@ -1,0 +1,6 @@
+{
+  "name": "Sistem MRO & Pengeluaran Material Gudang",
+  "description": "Aplikasi internal penyeragaman pencatatan pengeluaran bahan kimia produksi dan pengambilan sparepart maintenance dalam satu standar Form MRO Moya.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
