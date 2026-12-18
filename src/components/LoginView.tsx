@@ -209,7 +209,7 @@ export function LoginView() {
               </div>
               <div>
                 <span className="font-semibold text-slate-900 block">Import &amp; Export Excel</span>
-                <span>Master Kode OB + Laporan Weekly &amp; Monthly</span>
+                <span>Master Kode OB + Laporan Rentang Tanggal &amp; Monthly</span>
               </div>
             </div>
           </section>

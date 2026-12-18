@@ -1,28 +1,29 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, Edit3, FileText, Plus, ShieldCheck } from 'lucide-react';
+import { Bell, Check, FileText, Plus, ShieldCheck } from 'lucide-react';
 import { useMro } from '../context/MroContext';
 import { MroDocument } from '../types/mro';
 import {
+  formatDateId,
   formatDateLongId,
+  formatDateTimeId,
   formatNumberId,
   formatTimeId,
   toLocalDateKey,
 } from '../utils/formatters';
 import { ChemicalStockBoard } from './ChemicalStockBoard';
 import { CalendarDayBadge, MonthlyCalendar } from './MonthlyCalendar';
+import { MroStatusLabel } from './StatusText';
 
 interface FieldMroWorkspaceProps {
   onOpenCreate: () => void;
-  onEditMro: (mro: MroDocument) => void;
   onPrintMro: (mro: MroDocument) => void;
 }
 
 export function FieldMroWorkspace({
   onOpenCreate,
-  onEditMro,
   onPrintMro,
 }: FieldMroWorkspaceProps) {
-  const { currentUser, mros } = useMro();
+  const { currentUser, mros, acknowledgeLogisticsNotice } = useMro();
   const [selectedDate, setSelectedDate] = useState(() => toLocalDateKey(new Date()));
   const [subTab, setSubTab] = useState<'calendar' | 'stock'>('calendar');
 
@@ -38,8 +39,12 @@ export function FieldMroWorkspace({
       .sort((a, b) => new Date(b.requestedAt).getTime() - new Date(a.requestedAt).getTime());
   }, [mros, currentUser]);
 
-  const revisionNeededMros = useMemo(
-    () => myMros.filter((m) => m.status === 'Perlu Revisi'),
+  // Unread change notifications from Logistik revisions
+  const unreadNotices = useMemo(
+    () =>
+      myMros.filter(
+        (m) => m.logisticsChangeNotice && !m.logisticsChangeNotice.seenByRequester
+      ),
     [myMros]
   );
 
@@ -57,7 +62,7 @@ export function FieldMroWorkspace({
   }, [myMros]);
 
   const selectedDateMros = useMemo(() => {
-    return myMros.filter((m) => toLocalDateKey(m.requestedAt) === selectedDate);
+    return myMros.filter((m) => toLocalDateKey(mroDateKeyTarget(m)) === selectedDate);
   }, [myMros, selectedDate]);
 
   if (!currentUser) return null;
@@ -75,7 +80,11 @@ export function FieldMroWorkspace({
           </h1>
           <p className="mt-1 text-xs text-slate-500 flex items-center gap-1.5">
             <ShieldCheck className="w-3.5 h-3.5 text-sky-700 shrink-0" />
-            <span>Tidak ada barang keluar tanpa Nomor MRO (5 digit).</span>
+            <span>
+              {isOperator
+                ? '1 MRO per pembubuhan bahan kimia · diperiksa Logistik sebelum ke Plant Manager.'
+                : 'Tidak ada barang keluar tanpa Nomor MRO · diperiksa Logistik sebelum ke Plant Manager.'}
+            </span>
           </p>
         </div>
 
@@ -89,44 +98,71 @@ export function FieldMroWorkspace({
         </button>
       </section>
 
-      {/* Alert only if Logistik flagged an MRO as Perlu Revisi */}
-      {revisionNeededMros.length > 0 && (
-        <section className="bg-orange-50 border border-orange-200 rounded-2xl p-4 space-y-2.5">
-          <div className="flex items-center gap-2 text-orange-900 text-xs sm:text-sm font-bold">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
+      {/* Change Notification Banner when Logistik revises an MRO */}
+      {unreadNotices.length > 0 && (
+        <section className="bg-sky-50 border border-sky-200 rounded-2xl p-4 space-y-2.5">
+          <div className="flex items-center gap-2 text-sky-900 text-xs sm:text-sm font-bold">
+            <Bell className="w-4 h-4 shrink-0 text-sky-700" />
             <span>
-              Ada {revisionNeededMros.length} MRO ditandai Perlu Revisi oleh Logistik
+              Notifikasi Perubahan dari Logistik ({unreadNotices.length} MRO disesuaikan)
             </span>
           </div>
           <div className="space-y-2">
-            {revisionNeededMros.map((mro) => (
-              <div
-                key={mro.id}
-                className="bg-white border border-orange-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-              >
-                <div className="text-xs">
-                  <span className="font-mono font-bold text-slate-900">
-                    No. {mro.mroNumber}
-                  </span>
-                  {mro.revisionNote && (
-                    <span className="text-orange-800 ml-2">— {mro.revisionNote}</span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onEditMro(mro)}
-                  className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-white bg-orange-600 hover:bg-orange-700 rounded-lg inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+            {unreadNotices.map((mro) => {
+              const notice = mro.logisticsChangeNotice!;
+              return (
+                <div
+                  key={mro.id}
+                  className="bg-white border border-sky-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
                 >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  <span>Revisi Sekarang</span>
-                </button>
-              </div>
-            ))}
+                  <div className="text-xs space-y-0.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-2">
+                      <span className="font-mono font-bold text-slate-900">
+                        No. {mro.mroNumber}
+                      </span>
+                      <span className="text-slate-400">·</span>
+                      <span className="font-mono text-slate-600">
+                        {formatDateId(mro.requestedAt)} {formatTimeId(mro.requestedAt)} WIB
+                      </span>
+                      <span className="text-slate-400">·</span>
+                      <span className="text-sky-800 font-semibold">
+                        Direvisi oleh {notice.byName}
+                      </span>
+                    </div>
+                    <p className="text-slate-800 font-medium">{notice.reason}</p>
+                    <p className="text-[11px] text-slate-500">
+                      Perubahan: {notice.summary} ({formatDateTimeId(notice.at)})
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedDate(toLocalDateKey(mro.requestedAt));
+                        onPrintMro(mro);
+                      }}
+                      className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer whitespace-nowrap"
+                    >
+                      Lihat MRO
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => acknowledgeLogisticsNotice(mro.id)}
+                      className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Tandai Dibaca</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </section>
       )}
 
-      {/* Optional View Switcher for Operator to inspect Chemical Stock Board */}
+      {/* View Switcher for Operator to inspect Chemical Stock Board */}
       {isOperator && (
         <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-xl w-full sm:w-fit">
           <button
@@ -197,7 +233,7 @@ export function FieldMroWorkspace({
                 {selectedDateMros.map((mro) => (
                   <div
                     key={mro.id}
-                    className="p-4 flex flex-col gap-3 hover:bg-slate-50/70 transition-colors"
+                    className="p-4 flex flex-col gap-2.5 hover:bg-slate-50/70 transition-colors"
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
@@ -208,14 +244,8 @@ export function FieldMroWorkspace({
                         <span className="font-mono text-slate-600 tabular-nums">
                           {formatTimeId(mro.requestedAt)} WIB
                         </span>
-                        {mro.revisionHistory && mro.revisionHistory.length > 0 && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="text-slate-500">
-                              Direvisi {mro.revisionHistory.length}x
-                            </span>
-                          </>
-                        )}
+                        <span aria-hidden="true">·</span>
+                        <MroStatusLabel status={mro.status} />
                       </div>
 
                       <p className="text-sm text-slate-800">
@@ -228,6 +258,15 @@ export function FieldMroWorkspace({
                           )
                           .join(', ')}
                       </p>
+
+                      {mro.logisticsChangeNotice && (
+                        <div className="mt-1 px-2.5 py-1.5 rounded-lg bg-sky-50 border border-sky-200 text-[11px] text-sky-900">
+                          <span className="font-semibold">
+                            Penyesuaian Logistik ({mro.logisticsChangeNotice.byName}):{' '}
+                          </span>
+                          <span>{mro.logisticsChangeNotice.reason}</span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
@@ -239,17 +278,6 @@ export function FieldMroWorkspace({
                         <FileText className="w-3.5 h-3.5" />
                         <span>Lihat / Cetak Form MRO</span>
                       </button>
-
-                      {mro.status !== 'Ditolak' && (
-                        <button
-                          type="button"
-                          onClick={() => onEditMro(mro)}
-                          className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-xl inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                          <span>Revisi</span>
-                        </button>
-                      )}
                     </div>
                   </div>
                 ))}
@@ -260,4 +288,8 @@ export function FieldMroWorkspace({
       )}
     </div>
   );
+}
+
+function mroDateKeyTarget(mro: MroDocument): string {
+  return mro.requestedAt;
 }

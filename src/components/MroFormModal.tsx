@@ -11,9 +11,9 @@ interface MroFormModalProps {
   onSuccess: (message: string) => void;
 }
 
-interface ChemicalDraftRow {
-  key: string;
+interface ChemicalDraftSingle {
   chemicalCode: string;
+  productNumber: string; // Manual & optional (e.g. D1-25)
   quantity: string;
   note: string;
 }
@@ -62,9 +62,12 @@ export function MroFormModal({
   const [activeSpareKey, setActiveSpareKey] = useState<string | null>('s-1');
   const [compactDesktop, setCompactDesktop] = useState(false);
 
-  const [chemRows, setChemRows] = useState<ChemicalDraftRow[]>([
-    { key: 'c-1', chemicalCode: '', quantity: '', note: '' },
-  ]);
+  const [chemDraft, setChemDraft] = useState<ChemicalDraftSingle>({
+    chemicalCode: '',
+    productNumber: '',
+    quantity: '',
+    note: '',
+  });
 
   const [spareRows, setSpareRows] = useState<SparepartDraftRow[]>([
     { key: 's-1', productName: '', productCode: '', quantity: '', unit: 'pcs', note: '' },
@@ -80,14 +83,23 @@ export function MroFormModal({
       setRequestedAt(toLocalDateTimeInputValue(new Date(editingMro.requestedAt)));
       setRevisionReason('');
       if (editingMro.type === 'kimia') {
-        setChemRows(
-          editingMro.items.map((it, idx) => ({
-            key: `c-edit-${idx}-${Date.now()}`,
-            chemicalCode: it.productCode,
-            quantity: String(it.quantity),
-            note: it.note,
-          }))
-        );
+        const first = editingMro.items[0];
+        if (first) {
+          const matchedChem =
+            chemicals.find((c) => c.code === first.chemicalCode) ||
+            chemicals.find((c) => c.code === first.productCode) ||
+            chemicals.find(
+              (c) => c.name.toLowerCase() === first.productName.trim().toLowerCase()
+            );
+          setChemDraft({
+            chemicalCode: matchedChem?.code || first.chemicalCode || '',
+            productNumber: first.productCode || '',
+            quantity: String(first.quantity),
+            note: first.note || '',
+          });
+        } else {
+          setChemDraft({ chemicalCode: '', productNumber: '', quantity: '', note: '' });
+        }
       } else {
         const mapped = editingMro.items.map((it, idx) => ({
           key: `s-edit-${idx}-${Date.now()}`,
@@ -104,7 +116,7 @@ export function MroFormModal({
       const initialKey = `s-${Date.now()}`;
       setRequestedAt(toLocalDateTimeInputValue(new Date()));
       setRevisionReason('');
-      setChemRows([{ key: `c-${Date.now()}`, chemicalCode: '', quantity: '', note: '' }]);
+      setChemDraft({ chemicalCode: '', productNumber: '', quantity: '', note: '' });
       setSpareRows([
         {
           key: initialKey,
@@ -117,16 +129,9 @@ export function MroFormModal({
       ]);
       setActiveSpareKey(initialKey);
     }
-  }, [isOpen, editingMro, currentUser?.role]);
+  }, [isOpen, editingMro, currentUser?.role, chemicals]);
 
   if (!isOpen || !currentUser) return null;
-
-  const handleAddChemRow = () => {
-    setChemRows((prev) => [
-      ...prev,
-      { key: `c-${Date.now()}-${prev.length}`, chemicalCode: '', quantity: '', note: '' },
-    ]);
-  };
 
   const handleAddSpareRow = () => {
     const newKey = `s-${Date.now()}-${spareRows.length}`;
@@ -193,25 +198,24 @@ export function MroFormModal({
     const parsedItems: Omit<MroLineItem, 'id'>[] = [];
 
     if (isChemical) {
-      for (const row of chemRows) {
-        const mat = chemicals.find((c) => c.code === row.chemicalCode);
-        if (!mat) {
-          setError('Pilih bahan kimia pada semua baris item.');
-          return;
-        }
-        const qty = Number(row.quantity);
-        if (!Number.isFinite(qty) || qty <= 0) {
-          setError(`Jumlah untuk ${mat.name} harus lebih dari 0.`);
-          return;
-        }
-        parsedItems.push({
-          productCode: mat.code,
-          productName: mat.name,
-          unit: mat.unit,
-          quantity: qty,
-          note: row.note.trim(),
-        });
+      const mat = chemicals.find((c) => c.code === chemDraft.chemicalCode);
+      if (!mat) {
+        setError('Pilih jenis bahan kimia yang digunakan.');
+        return;
       }
+      const qty = Number(chemDraft.quantity);
+      if (!Number.isFinite(qty) || qty <= 0) {
+        setError(`Jumlah untuk ${mat.name} harus lebih dari 0.`);
+        return;
+      }
+      parsedItems.push({
+        chemicalCode: mat.code,
+        productCode: chemDraft.productNumber.trim(),
+        productName: mat.name,
+        unit: mat.unit,
+        quantity: qty,
+        note: chemDraft.note.trim(),
+      });
     } else {
       for (let i = 0; i < spareRows.length; i++) {
         const row = spareRows[i];
@@ -259,6 +263,8 @@ export function MroFormModal({
     onClose();
   };
 
+  const selectedChem = chemicals.find((c) => c.code === chemDraft.chemicalCode);
+
   return (
     <div
       className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
@@ -280,9 +286,9 @@ export function MroFormModal({
           <div>
             <h2 id="create-mro-title" className="text-base sm:text-lg font-bold text-slate-900">
               {isRevision
-                ? `Revisi MRO #${editingMro?.mroNumber}`
+                ? `Revisi MRO #${editingMro?.mroNumber} (Logistik)`
                 : isChemical
-                ? 'Buat MRO Bahan Kimia'
+                ? 'Buat MRO Bahan Kimia (1 Pembubuhan)'
                 : 'Buat MRO Sparepart'}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -301,13 +307,6 @@ export function MroFormModal({
         </div>
 
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-          {editingMro?.revisionNote && (
-            <div className="p-3.5 rounded-xl bg-orange-50 border border-orange-200 text-xs text-orange-900">
-              <span className="font-bold">Catatan Perlu Revisi dari Logistik: </span>
-              <span>{editingMro.revisionNote}</span>
-            </div>
-          )}
-
           {/* Judul Pekerjaan Otomatis + Tanggal & Jam */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-center">
@@ -322,7 +321,7 @@ export function MroFormModal({
                 htmlFor="mro-requested-at"
                 className="block text-xs font-semibold text-slate-700 mb-1.5"
               >
-                Tanggal &amp; Jam Permintaan
+                Tanggal &amp; Jam Pembubuhan / Permintaan
               </label>
               <input
                 id="mro-requested-at"
@@ -336,12 +335,13 @@ export function MroFormModal({
           </div>
 
           {isRevision && (
-            <div className="p-3.5 rounded-xl bg-sky-50/60 border border-sky-200">
+            <div className="p-3.5 rounded-xl bg-sky-50/70 border border-sky-200">
               <label
                 htmlFor="mro-revision-reason"
                 className="block text-xs font-semibold text-slate-800 mb-1.5"
               >
-                Catatan / Alasan Revisi (Wajib)
+                Catatan / Alasan Revisi (Wajib — Akan dikirim sebagai notifikasi ke{' '}
+                {editingMro?.department})
               </label>
               <input
                 id="mro-revision-reason"
@@ -355,133 +355,132 @@ export function MroFormModal({
             </div>
           )}
 
-          {/* Item Rows */}
+          {/* Item Input Section */}
           <div className={`space-y-2.5 ${activeAutocomplete && !isChemical ? 'pb-40' : ''}`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-700">
-                {isChemical
-                  ? `Daftar Bahan Kimia (${chemRows.length} item)`
-                  : `Daftar Barang / Sparepart (${spareRows.length} item dalam 1 No. MRO)`}
-              </span>
-              <div className="flex items-center gap-2">
-                {!isChemical && spareRows.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => setCompactDesktop((v) => !v)}
-                    className="hidden md:inline-flex min-h-[34px] px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg cursor-pointer"
-                  >
-                    {compactDesktop ? 'Buka Semua Baris' : 'Ringkas Baris Terisi'}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={isChemical ? handleAddChemRow : handleAddSpareRow}
-                  className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 rounded-lg flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Tambah Baris</span>
-                </button>
-              </div>
-            </div>
-
             {isChemical ? (
-              chemRows.map((row, idx) => {
-                const mat = chemicals.find((c) => c.code === row.chemicalCode);
-                return (
-                  <div
-                    key={row.key}
-                    className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5"
+              /* STRICTLY 1 CHEMICAL PER MRO */
+              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-800">
+                    Detail Bahan Kimia (1 Bahan Kimia per No. MRO)
+                  </span>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="chem-select"
+                    className="block text-xs font-medium text-slate-700 mb-1"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-slate-700">
-                        Bahan Kimia #{idx + 1}
-                      </span>
-                      {chemRows.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setChemRows((prev) => prev.filter((r) => r.key !== row.key))
-                          }
-                          className="min-h-[30px] px-2 text-xs font-medium text-rose-700 hover:bg-rose-50 rounded-lg inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Hapus</span>
-                        </button>
-                      )}
-                    </div>
+                    Pilih Bahan Kimia
+                  </label>
+                  <select
+                    id="chem-select"
+                    value={chemDraft.chemicalCode}
+                    onChange={(e) =>
+                      setChemDraft((prev) => ({ ...prev, chemicalCode: e.target.value }))
+                    }
+                    className="w-full min-h-[44px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-600"
+                    required
+                  >
+                    <option value="">-- Pilih Bahan Kimia --</option>
+                    {chemicals.map((c) => (
+                      <option key={c.id} value={c.code}>
+                        {c.name} (Sisa stok: {formatNumberId(c.stock)} {c.unit})
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-                    <div>
-                      <label className="block text-xs text-slate-600 mb-1">
-                        Pilih Bahan Kimia
-                      </label>
-                      <select
-                        value={row.chemicalCode}
-                        onChange={(e) =>
-                          setChemRows((prev) =>
-                            prev.map((r) =>
-                              r.key === row.key ? { ...r, chemicalCode: e.target.value } : r
-                            )
-                          )
-                        }
-                        className="w-full min-h-[42px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-600"
-                        required
-                      >
-                        <option value="">-- Pilih Bahan Kimia --</option>
-                        {chemicals.map((c) => (
-                          <option key={c.id} value={c.code}>
-                            {c.code} — {c.name} (Sisa stok: {formatNumberId(c.stock)} {c.unit})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      <div>
-                        <label className="block text-xs text-slate-600 mb-1">
-                          Jumlah ({mat ? mat.unit : 'kg'})
-                        </label>
-                        <input
-                          type="number"
-                          step="any"
-                          min="0.01"
-                          value={row.quantity}
-                          onChange={(e) =>
-                            setChemRows((prev) =>
-                              prev.map((r) =>
-                                r.key === row.key ? { ...r, quantity: e.target.value } : r
-                              )
-                            )
-                          }
-                          placeholder="0"
-                          className="w-full min-h-[42px] px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-600"
-                          required
-                        />
-                      </div>
-
-                      <div className="sm:col-span-2">
-                        <label className="block text-xs text-slate-600 mb-1">
-                          Jam / Keterangan Pemakaian
-                        </label>
-                        <input
-                          type="text"
-                          value={row.note}
-                          onChange={(e) =>
-                            setChemRows((prev) =>
-                              prev.map((r) =>
-                                r.key === row.key ? { ...r, note: e.target.value } : r
-                              )
-                            )
-                          }
-                          placeholder="Contoh: Jam 22:58 — Change over Cl2 / standby"
-                          className="w-full min-h-[42px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-600"
-                        />
-                      </div>
-                    </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="chem-product-number"
+                      className="block text-xs font-medium text-slate-700 mb-1"
+                    >
+                      Product Number / Kode (Manual, Boleh Dikosongkan)
+                    </label>
+                    <input
+                      id="chem-product-number"
+                      type="text"
+                      value={chemDraft.productNumber}
+                      onChange={(e) =>
+                        setChemDraft((prev) => ({ ...prev, productNumber: e.target.value }))
+                      }
+                      placeholder="Contoh: D1-25 (kode karung kapur)"
+                      className="w-full min-h-[44px] px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-600"
+                    />
                   </div>
-                );
-              })
+
+                  <div>
+                    <label
+                      htmlFor="chem-qty"
+                      className="block text-xs font-medium text-slate-700 mb-1"
+                    >
+                      Jumlah ({selectedChem ? selectedChem.unit : 'kg'})
+                    </label>
+                    <input
+                      id="chem-qty"
+                      type="number"
+                      step="any"
+                      min="0.01"
+                      value={chemDraft.quantity}
+                      onChange={(e) =>
+                        setChemDraft((prev) => ({ ...prev, quantity: e.target.value }))
+                      }
+                      placeholder="0"
+                      className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-600"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="chem-note"
+                    className="block text-xs font-medium text-slate-700 mb-1"
+                  >
+                    Jam / Keterangan Pembubuhan
+                  </label>
+                  <input
+                    id="chem-note"
+                    type="text"
+                    value={chemDraft.note}
+                    onChange={(e) =>
+                      setChemDraft((prev) => ({ ...prev, note: e.target.value }))
+                    }
+                    placeholder="Contoh: Pembubuhan jam 18.37 — bak koagulasi / kode karung kapur"
+                    className="w-full min-h-[44px] px-3 py-2 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-600"
+                  />
+                </div>
+              </div>
             ) : (
+              /* SPAREPART: COMPACT MULTI-ROW TABLE (DESKTOP) + COMPACT 2-LINE/1-LINE (MOBILE) */
               <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-700">
+                    Daftar Barang / Sparepart ({spareRows.length} item dalam 1 No. MRO)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {spareRows.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setCompactDesktop((v) => !v)}
+                        className="hidden md:inline-flex min-h-[34px] px-2.5 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg cursor-pointer"
+                      >
+                        {compactDesktop ? 'Buka Semua Baris' : 'Ringkas Baris Terisi'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleAddSpareRow}
+                      className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 rounded-lg flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Tambah Baris</span>
+                    </button>
+                  </div>
+                </div>
+
                 <datalist id="sparepart-units">
                   {COMMON_UNITS.map((u) => (
                     <option key={u} value={u} />
@@ -768,7 +767,7 @@ export function MroFormModal({
                   </table>
                 </div>
 
-                {/* Mobile (HP): Flat Compact Rows (1-line summary when inactive & filled, max 2-line input when active) */}
+                {/* Mobile (HP): Flat Compact Rows */}
                 <div className="md:hidden border border-slate-200 rounded-xl bg-white divide-y divide-slate-200">
                   {spareRows.map((row, idx) => {
                     const filled = isSpareRowFilled(row);
@@ -835,7 +834,6 @@ export function MroFormModal({
 
                     return (
                       <div key={row.key} className="p-2 space-y-1.5 bg-white">
-                        {/* Line 1: #No + Cari/Nama Barang + Kode OB */}
                         <div className="flex items-center gap-1.5 relative">
                           <span className="w-6 text-center text-[11px] font-mono font-bold text-slate-500 shrink-0">
                             #{idx + 1}
@@ -928,7 +926,6 @@ export function MroFormModal({
                           )}
                         </div>
 
-                        {/* Line 2: Jumlah + Satuan + Keterangan + Ringkas/Hapus */}
                         <div className="flex items-center gap-1.5 pl-6">
                           <input
                             type="number"
@@ -1023,7 +1020,7 @@ export function MroFormModal({
               type="submit"
               className="w-full sm:w-auto min-h-[48px] px-6 py-2.5 text-sm font-semibold text-white bg-sky-700 hover:bg-sky-800 active:scale-[0.99] rounded-xl cursor-pointer"
             >
-              {isRevision ? 'Simpan Revisi MRO' : 'Simpan & Terbitkan Nomor MRO'}
+              {isRevision ? 'Simpan Revisi & Kirim Notifikasi' : 'Simpan & Terbitkan Nomor MRO'}
             </button>
           </div>
         </form>

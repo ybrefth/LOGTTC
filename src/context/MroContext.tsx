@@ -10,15 +10,15 @@ import {
   SparepartMasterItem,
   UserAccount,
 } from '../types/mro';
-import { generateNextMroNumber } from '../utils/formatters';
+import { formatNumberId, generateNextMroNumber } from '../utils/formatters';
 
 const STORAGE_KEYS = {
-  user: 'moya_mro_v3_user',
-  mros: 'moya_mro_v3_mros',
-  gsDailyMap: 'moya_mro_v3_gs_daily',
-  chemicals: 'moya_mro_v3_chemicals',
-  chemicalLogs: 'moya_mro_v3_chemical_logs',
-  sparepartMaster: 'moya_mro_v3_sparepart_master',
+  user: 'moya_mro_v4_user',
+  mros: 'moya_mro_v4_mros',
+  gsDailyMap: 'moya_mro_v4_gs_daily',
+  chemicals: 'moya_mro_v4_chemicals',
+  chemicalLogs: 'moya_mro_v4_chemical_logs',
+  sparepartMaster: 'moya_mro_v4_sparepart_master',
 };
 
 interface CreateMroInput {
@@ -50,7 +50,8 @@ interface MroContextValue {
   logout: () => void;
   createMro: (input: CreateMroInput) => ActionResult;
   reviseMro: (input: ReviseMroInput) => ActionResult;
-  flagMroForRevision: (mroId: string, note: string) => ActionResult;
+  sendMroToPlantManager: (mroId: string) => ActionResult;
+  acknowledgeLogisticsNotice: (mroId: string) => void;
   approveMro: (mroId: string, note?: string) => ActionResult;
   rejectMro: (mroId: string, note: string) => ActionResult;
   toggleDailyGsStatus: (date: string) => void;
@@ -130,6 +131,16 @@ export function MroProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem(STORAGE_KEYS.gsDailyMap, JSON.stringify(gsDailyMap));
   }, [gsDailyMap]);
 
+  const resolveChemicalCode = (item: Pick<MroLineItem, 'chemicalCode' | 'productCode' | 'productName'>): string => {
+    if (item.chemicalCode) return item.chemicalCode;
+    const byCode = chemicals.find((c) => c.code === item.productCode);
+    if (byCode) return byCode.code;
+    const byName = chemicals.find(
+      (c) => c.name.toLowerCase() === item.productName.trim().toLowerCase()
+    );
+    return byName?.code || '';
+  };
+
   const login = (username: string, password: string): ActionResult => {
     const matched = DEMO_USERS.find(
       (u) =>
@@ -197,6 +208,10 @@ export function MroProvider({ children }: { children: React.ReactNode }) {
     }
 
     const strictType: MroType = currentUser.role === 'operator' ? 'kimia' : 'sparepart';
+    if (strictType === 'kimia' && input.items.length > 1) {
+      return { ok: false, message: 'MRO Bahan Kimia hanya 1 bahan kimia per pengajuan.' };
+    }
+
     const strictTitle =
       strictType === 'kimia'
         ? 'Pengambilan Bahan Kimia'
@@ -224,7 +239,8 @@ export function MroProvider({ children }: { children: React.ReactNode }) {
         ...item,
         id: `item-${Date.now()}-${idx}`,
       })),
-      status: 'Menunggu Approval',
+      // Enters Logistik review gate first; cannot appear on Plant Manager until sent
+      status: 'Diperiksa Logistik',
       sparepartChecks:
         strictType === 'sparepart'
           ? { stockCardUpdated: false, gsCreated: false }
@@ -236,27 +252,46 @@ export function MroProvider({ children }: { children: React.ReactNode }) {
     if (strictType === 'kimia') {
       const deltas: Record<string, number> = {};
       for (const item of newDoc.items) {
-        deltas[item.productCode] = (deltas[item.productCode] || 0) - item.quantity;
+        const chemCode = resolveChemicalCode(item);
+        if (chemCode) {
+          deltas[chemCode] = (deltas[chemCode] || 0) - item.quantity;
+        }
       }
-      applyChemicalDeltas(
-        deltas,
-        'keluar',
-        mroNumber,
-        'Pemakaian bahan kimia (MRO baru)',
-        currentUser.name
-      );
+      if (Object.keys(deltas).length > 0) {
+        applyChemicalDeltas(
+          deltas,
+          'keluar',
+          mroNumber,
+          'Pemakaian bahan kimia (MRO baru)',
+          currentUser.name
+        );
+      }
     }
 
-    return { ok: true, message: `MRO #${mroNumber} berhasil diterbitkan.`, data: newDoc };
+    return {
+      ok: true,
+      message: `MRO #${mroNumber} diterbitkan & masuk ke pemeriksaan Logistik.`,
+      data: newDoc,
+    };
   };
 
   const reviseMro = (input: ReviseMroInput): ActionResult => {
     if (!currentUser) {
       return { ok: false, message: 'Sesi pengguna tidak ditemukan.' };
     }
+    if (currentUser.role !== 'logistik') {
+      return {
+        ok: false,
+        message: 'Revisi langsung isi MRO dilakukan oleh Logistik / Gudang.',
+      };
+    }
+
     const target = mros.find((m) => m.id === input.mroId);
     if (!target) {
       return { ok: false, message: 'Dokumen MRO tidak ditemukan.' };
+    }
+    if (target.status === 'Ditolak') {
+      return { ok: false, message: 'MRO yang sudah ditolak tidak dapat direvisi.' };
     }
     if (input.items.length === 0) {
       return { ok: false, message: 'Minimal 1 item harus ada di dokumen MRO.' };
@@ -268,14 +303,20 @@ export function MroProvider({ children }: { children: React.ReactNode }) {
     const nowIso = new Date().toISOString();
     const requestedIso = new Date(input.requestedAt).toISOString();
 
-    if (target.type === 'kimia' && target.status !== 'Ditolak') {
+    if (target.type === 'kimia') {
       const oldMap: Record<string, number> = {};
       for (const it of target.items) {
-        oldMap[it.productCode] = (oldMap[it.productCode] || 0) + it.quantity;
+        const chemCode = resolveChemicalCode(it);
+        if (chemCode) {
+          oldMap[chemCode] = (oldMap[chemCode] || 0) + it.quantity;
+        }
       }
       const newMap: Record<string, number> = {};
       for (const it of input.items) {
-        newMap[it.productCode] = (newMap[it.productCode] || 0) + it.quantity;
+        const chemCode = resolveChemicalCode(it);
+        if (chemCode) {
+          newMap[chemCode] = (newMap[chemCode] || 0) + it.quantity;
+        }
       }
       const allCodes = new Set([...Object.keys(oldMap), ...Object.keys(newMap)]);
       const deltas: Record<string, number> = {};
@@ -290,23 +331,38 @@ export function MroProvider({ children }: { children: React.ReactNode }) {
           deltas,
           'revisi',
           target.mroNumber,
-          `Revisi MRO: ${input.reason.trim()}`,
+          `Revisi Logistik: ${input.reason.trim()}`,
           currentUser.name
         );
       }
     }
 
+    const oldSummary = target.items
+      .map(
+        (it) =>
+          `${it.productName}${it.productCode ? ` [${it.productCode}]` : ''} (${formatNumberId(
+            it.quantity
+          )} ${it.unit})`
+      )
+      .join(', ');
+    const newSummary = input.items
+      .map(
+        (it) =>
+          `${it.productName}${it.productCode ? ` [${it.productCode}]` : ''} (${formatNumberId(
+            it.quantity
+          )} ${it.unit})`
+      )
+      .join(', ');
+
+    const changesSummary =
+      oldSummary !== newSummary
+        ? `${oldSummary} → ${newSummary}`
+        : 'Pembaruan waktu / keterangan MRO';
+
     const nextItems: MroLineItem[] = input.items.map((item, idx) => ({
       ...item,
       id: `item-${Date.now()}-${idx}`,
     }));
-
-    const nextStatus =
-      target.status === 'Perlu Revisi'
-        ? currentUser.role === 'logistik'
-          ? 'Disetujui Plant Manager'
-          : 'Menunggu Approval'
-        : target.status;
 
     const historyEntry = {
       id: `rev-${Date.now()}`,
@@ -315,6 +371,16 @@ export function MroProvider({ children }: { children: React.ReactNode }) {
       byRole: currentUser.roleLabel,
       actionType: 'revised' as const,
       note: input.reason.trim(),
+      changesSummary,
+    };
+
+    const notice = {
+      id: `notice-${Date.now()}`,
+      at: nowIso,
+      byName: currentUser.name,
+      reason: input.reason.trim(),
+      summary: changesSummary,
+      seenByRequester: false,
     };
 
     setMros((prev) =>
@@ -324,55 +390,65 @@ export function MroProvider({ children }: { children: React.ReactNode }) {
               ...m,
               requestedAt: requestedIso,
               items: nextItems,
-              status: nextStatus,
-              revisionNote: undefined,
               revisionHistory: [...(m.revisionHistory || []), historyEntry],
+              logisticsChangeNotice: notice,
             }
           : m
       )
     );
 
-    return { ok: true, message: `MRO #${target.mroNumber} berhasil direvisi.` };
+    return {
+      ok: true,
+      message: `MRO #${target.mroNumber} direvisi Logistik & notifikasi dikirim ke ${target.department}.`,
+    };
   };
 
-  const flagMroForRevision = (mroId: string, note: string): ActionResult => {
+  const sendMroToPlantManager = (mroId: string): ActionResult => {
     if (!currentUser || currentUser.role !== 'logistik') {
-      return { ok: false, message: 'Hanya Logistik yang dapat menandai Perlu Revisi.' };
-    }
-    if (!note.trim()) {
-      return { ok: false, message: 'Catatan bagian yang perlu direvisi wajib diisi.' };
+      return { ok: false, message: 'Hanya Logistik yang dapat mengirim MRO ke Plant Manager.' };
     }
     const target = mros.find((m) => m.id === mroId);
     if (!target) {
       return { ok: false, message: 'Dokumen MRO tidak ditemukan.' };
     }
+    if (target.status !== 'Diperiksa Logistik') {
+      return { ok: false, message: 'MRO ini sudah dikirim ke Plant Manager.' };
+    }
 
     const nowIso = new Date().toISOString();
-    const historyEntry = {
-      id: `rev-${Date.now()}`,
-      at: nowIso,
-      byName: currentUser.name,
-      byRole: currentUser.roleLabel,
-      actionType: 'flagged' as const,
-      note: note.trim(),
-    };
-
     setMros((prev) =>
       prev.map((m) =>
         m.id === mroId
           ? {
               ...m,
-              status: 'Perlu Revisi',
-              revisionNote: note.trim(),
-              revisionHistory: [...(m.revisionHistory || []), historyEntry],
+              status: 'Menunggu Approval',
+              sentToPmAt: nowIso,
+              sentToPmBy: currentUser.name,
             }
           : m
       )
     );
+
     return {
       ok: true,
-      message: `MRO #${target.mroNumber} ditandai Perlu Revisi.`,
+      message: `MRO #${target.mroNumber} dikirim ke antrean Plant Manager.`,
     };
+  };
+
+  const acknowledgeLogisticsNotice = (mroId: string) => {
+    setMros((prev) =>
+      prev.map((m) =>
+        m.id === mroId && m.logisticsChangeNotice
+          ? {
+              ...m,
+              logisticsChangeNotice: {
+                ...m.logisticsChangeNotice,
+                seenByRequester: true,
+              },
+            }
+          : m
+      )
+    );
   };
 
   const approveMro = (mroId: string, note?: string): ActionResult => {
@@ -384,7 +460,7 @@ export function MroProvider({ children }: { children: React.ReactNode }) {
       return { ok: false, message: 'Dokumen MRO tidak ditemukan.' };
     }
     if (target.status !== 'Menunggu Approval') {
-      return { ok: false, message: 'Dokumen ini tidak dalam antrian approval.' };
+      return { ok: false, message: 'MRO belum dikirim oleh Logistik atau sudah diproses.' };
     }
 
     const nowIso = new Date().toISOString();
@@ -421,21 +497,26 @@ export function MroProvider({ children }: { children: React.ReactNode }) {
       return { ok: false, message: 'Dokumen MRO tidak ditemukan.' };
     }
     if (target.status !== 'Menunggu Approval') {
-      return { ok: false, message: 'Dokumen ini tidak dalam antrian approval.' };
+      return { ok: false, message: 'MRO belum dikirim oleh Logistik atau sudah diproses.' };
     }
 
     if (target.type === 'kimia') {
       const deltas: Record<string, number> = {};
       for (const it of target.items) {
-        deltas[it.productCode] = (deltas[it.productCode] || 0) + it.quantity;
+        const chemCode = resolveChemicalCode(it);
+        if (chemCode) {
+          deltas[chemCode] = (deltas[chemCode] || 0) + it.quantity;
+        }
       }
-      applyChemicalDeltas(
-        deltas,
-        'revisi',
-        target.mroNumber,
-        `Pengembalian stok karena MRO #${target.mroNumber} ditolak`,
-        currentUser.name
-      );
+      if (Object.keys(deltas).length > 0) {
+        applyChemicalDeltas(
+          deltas,
+          'revisi',
+          target.mroNumber,
+          `Pengembalian stok karena MRO #${target.mroNumber} ditolak`,
+          currentUser.name
+        );
+      }
     }
 
     const nowIso = new Date().toISOString();
@@ -674,7 +755,8 @@ export function MroProvider({ children }: { children: React.ReactNode }) {
         logout,
         createMro,
         reviseMro,
-        flagMroForRevision,
+        sendMroToPlantManager,
+        acknowledgeLogisticsNotice,
         approveMro,
         rejectMro,
         toggleDailyGsStatus,

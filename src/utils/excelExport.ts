@@ -9,7 +9,7 @@ export interface MroExcelRow {
   Jenis: string;
   Departemen: string;
   'Judul Pekerjaan': string;
-  'Kode Produk / Kode OB': string;
+  'Product Number / Kode OB': string;
   'Nama Barang / Bahan Kimia': string;
   Jumlah: number;
   Satuan: string;
@@ -37,7 +37,7 @@ export function flattenMrosToExcelRows(mros: MroDocument[]): MroExcelRow[] {
         Jenis: mro.type === 'kimia' ? 'Bahan Kimia' : 'Sparepart',
         Departemen: mro.department,
         'Judul Pekerjaan': mro.title,
-        'Kode Produk / Kode OB': item.productCode || '-',
+        'Product Number / Kode OB': item.productCode || '-',
         'Nama Barang / Bahan Kimia': item.productName,
         Jumlah: item.quantity,
         Satuan: item.unit,
@@ -62,7 +62,7 @@ export function exportMroListToExcel(mros: MroDocument[], filename: string) {
 export interface PeriodSummaryExcelRow {
   Periode: string;
   Kategori: string;
-  'Kode Produk / Kode OB': string;
+  'Kode / Product Number': string;
   'Nama Material': string;
   'Total Pemakaian': number;
   Satuan: string;
@@ -78,6 +78,43 @@ export function exportPeriodReportToExcel(
   const wb = XLSX.utils.book_new();
   const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
   XLSX.utils.book_append_sheet(wb, wsSummary, summarySheetName);
+
+  const detailRows = flattenMrosToExcelRows(detailMros);
+  const wsDetail = XLSX.utils.json_to_sheet(detailRows);
+  XLSX.utils.book_append_sheet(wb, wsDetail, 'Detail Transaksi MRO');
+
+  XLSX.writeFile(wb, filename);
+}
+
+export interface MonthlyMatrixExcelRow {
+  Kategori: string;
+  'Kode / Master': string;
+  'Nama Material': string;
+  Satuan: string;
+  Jan: number;
+  Feb: number;
+  Mar: number;
+  Apr: number;
+  Mei: number;
+  Jun: number;
+  Jul: number;
+  Agu: number;
+  Sep: number;
+  Okt: number;
+  Nov: number;
+  Des: number;
+  Total: number;
+}
+
+export function exportMonthlyMatrixToExcel(
+  matrixRows: MonthlyMatrixExcelRow[],
+  detailMros: MroDocument[],
+  filename: string,
+  yearLabel: string
+) {
+  const wb = XLSX.utils.book_new();
+  const wsMatrix = XLSX.utils.json_to_sheet(matrixRows);
+  XLSX.utils.book_append_sheet(wb, wsMatrix, `Rekap Jan-Des ${yearLabel}`);
 
   const detailRows = flattenMrosToExcelRows(detailMros);
   const wsDetail = XLSX.utils.json_to_sheet(detailRows);

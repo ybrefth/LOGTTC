@@ -47,14 +47,15 @@ export interface SparepartMasterItem {
 export type MroType = 'kimia' | 'sparepart';
 
 export type MroStatus =
+  | 'Diperiksa Logistik'
   | 'Menunggu Approval'
   | 'Disetujui Plant Manager'
-  | 'Perlu Revisi'
   | 'Ditolak';
 
 export interface MroLineItem {
   id: string;
-  productCode: string; // Search Key / Kode OB
+  chemicalCode?: string; // Links chemical MRO item to CHM-001..CHM-008 even when productCode is manual/empty
+  productCode: string; // Manual Product Number (kimia) or Kode OB / Search Key (sparepart)
   productName: string; // Material Description
   unit: string;
   quantity: number;
@@ -75,8 +76,18 @@ export interface RevisionEntry {
   at: string;
   byName: string;
   byRole: string;
-  actionType: 'flagged' | 'revised';
+  actionType: 'revised';
   note: string;
+  changesSummary?: string;
+}
+
+export interface LogisticsChangeNotice {
+  id: string;
+  at: string;
+  byName: string;
+  reason: string;
+  summary: string;
+  seenByRequester: boolean;
 }
 
 export interface SparepartLogisticsChecks {
@@ -104,9 +115,11 @@ export interface MroDocument {
   requesterTitle: string;
   items: MroLineItem[];
   status: MroStatus;
+  sentToPmAt?: string;
+  sentToPmBy?: string;
   approverAction?: ApproverAction;
-  revisionNote?: string;
   revisionHistory?: RevisionEntry[];
+  logisticsChangeNotice?: LogisticsChangeNotice;
   sparepartChecks?: SparepartLogisticsChecks;
 }
 

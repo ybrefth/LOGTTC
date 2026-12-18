@@ -17,8 +17,8 @@
 
 @media print {
   @page {
-    size: A5 landscape;
-    margin: 6mm;
+    size: A5 portrait;
+    margin: 5mm;
   }
 
   html,
@@ -27,6 +27,8 @@
     color: #0f172a !important;
     margin: 0 !important;
     padding: 0 !important;
+    width: 100% !important;
+    height: auto !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -46,5 +48,15 @@
     border: none !important;
     max-width: 100% !important;
     width: 100% !important;
+    max-height: none !important;
+  }
+
+  .print-a5-sheet {
+    width: 100% !important;
+    max-height: 198mm !important;
+    overflow: hidden !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    page-break-after: avoid !important;
   }
 }

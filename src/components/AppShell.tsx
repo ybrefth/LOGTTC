@@ -71,7 +71,7 @@ export function AppShell({
         },
         {
           id: 'logistics_reports',
-          label: 'Laporan Weekly/Monthly',
+          label: 'Laporan & Rekap',
           mobileLabel: 'Laporan',
           icon: BarChart3,
         },
@@ -104,7 +104,7 @@ export function AppShell({
         },
         {
           id: 'pm_reports',
-          label: 'Laporan Weekly/Monthly',
+          label: 'Laporan & Rekap',
           mobileLabel: 'Laporan',
           icon: BarChart3,
         },

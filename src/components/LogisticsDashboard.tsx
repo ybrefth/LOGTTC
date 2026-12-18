@@ -1,6 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   CheckCircle2,
   CheckSquare,
   ChevronRight,
@@ -11,6 +10,7 @@ import {
   FileText,
   Plus,
   Search,
+  Send,
   Square,
   Upload,
   X,
@@ -42,6 +42,7 @@ interface LogisticsDashboardProps {
 }
 
 interface ChemicalSummaryRow {
+  groupKey: string;
   productCode: string;
   productName: string;
   unit: string;
@@ -50,6 +51,7 @@ interface ChemicalSummaryRow {
   transactions: {
     mro: MroDocument;
     quantity: number;
+    manualProductNumber: string;
     note: string;
   }[];
 }
@@ -63,11 +65,12 @@ export function LogisticsDashboard({
 }: LogisticsDashboardProps) {
   const {
     mros,
+    chemicals,
     gsDailyMap,
     sparepartMaster,
     toggleDailyGsStatus,
     toggleSparepartCheck,
-    flagMroForRevision,
+    sendMroToPlantManager,
     addSparepartMaster,
     importSpareparts,
   } = useMro();
@@ -80,11 +83,7 @@ export function LogisticsDashboard({
   }, []);
 
   const [selectedDate, setSelectedDate] = useState(todayStr);
-  const [selectedChemCode, setSelectedChemCode] = useState<string | null>(null);
-
-  // Flag for revision modal
-  const [flagTarget, setFlagTarget] = useState<MroDocument | null>(null);
-  const [flagNote, setFlagNote] = useState('');
+  const [selectedChemKey, setSelectedChemKey] = useState<string | null>(null);
 
   // Tab 2 Sparepart filter
   const [sparepartScope, setSparepartScope] = useState<'all' | 'date'>('all');
@@ -103,6 +102,11 @@ export function LogisticsDashboard({
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'semua' | MroType>('semua');
   const [statusFilter, setStatusFilter] = useState<'semua' | MroStatus>('semua');
+
+  const awaitingSendCount = useMemo(
+    () => mros.filter((m) => m.status === 'Diperiksa Logistik').length,
+    [mros]
+  );
 
   // Calendar day counts
   const calendarDayData = useMemo(() => {
@@ -127,7 +131,7 @@ export function LogisticsDashboard({
   const selectedDateGsStatus: 'Belum Input GS' | 'Sudah Input GS' =
     gsDailyMap[selectedDate]?.status || 'Belum Input GS';
 
-  // Tab 1: Chemical daily accumulation (00.00 - 23.59)
+  // Tab 1: Chemical daily accumulation (00.00 - 23.59), grouped by chemical type
   const chemicalSummary = useMemo(() => {
     const map = new Map<string, ChemicalSummaryRow>();
 
@@ -138,19 +142,41 @@ export function LogisticsDashboard({
 
     for (const mro of matchingMros) {
       for (const item of mro.items) {
-        const existing = map.get(item.productCode);
+        const matchedChem =
+          chemicals.find((c) => c.code === item.chemicalCode) ||
+          chemicals.find((c) => c.code === item.productCode) ||
+          chemicals.find(
+            (c) => c.name.toLowerCase() === item.productName.trim().toLowerCase()
+          );
+        const chemCode = matchedChem?.code || item.chemicalCode || item.productName;
+        const groupKey = chemCode;
+
+        const existing = map.get(groupKey);
         if (existing) {
           existing.totalQuantity = Number((existing.totalQuantity + item.quantity).toFixed(2));
           existing.eventCount += 1;
-          existing.transactions.push({ mro, quantity: item.quantity, note: item.note });
+          existing.transactions.push({
+            mro,
+            quantity: item.quantity,
+            manualProductNumber: item.productCode,
+            note: item.note,
+          });
         } else {
-          map.set(item.productCode, {
-            productCode: item.productCode,
+          map.set(groupKey, {
+            groupKey,
+            productCode: chemCode,
             productName: item.productName,
             unit: item.unit,
             totalQuantity: Number(item.quantity.toFixed(2)),
             eventCount: 1,
-            transactions: [{ mro, quantity: item.quantity, note: item.note }],
+            transactions: [
+              {
+                mro,
+                quantity: item.quantity,
+                manualProductNumber: item.productCode,
+                note: item.note,
+              },
+            ],
           });
         }
       }
@@ -159,12 +185,12 @@ export function LogisticsDashboard({
     return Array.from(map.values()).sort((a, b) =>
       a.productCode.localeCompare(b.productCode)
     );
-  }, [mros, selectedDate]);
+  }, [mros, chemicals, selectedDate]);
 
   const activeDrilldown = useMemo(() => {
-    if (!selectedChemCode) return null;
-    return chemicalSummary.find((r) => r.productCode === selectedChemCode) || null;
-  }, [chemicalSummary, selectedChemCode]);
+    if (!selectedChemKey) return null;
+    return chemicalSummary.find((r) => r.groupKey === selectedChemKey) || null;
+  }, [chemicalSummary, selectedChemKey]);
 
   const totalChemEvents = useMemo(
     () =>
@@ -243,7 +269,12 @@ export function LogisticsDashboard({
 
   const handleSelectDate = (dateKey: string) => {
     setSelectedDate(dateKey);
-    setSelectedChemCode(null);
+    setSelectedChemKey(null);
+  };
+
+  const handleSendToPm = (mro: MroDocument) => {
+    const res = sendMroToPlantManager(mro.id);
+    onNotify(res.message, !res.ok);
   };
 
   const handleExportDailyChemicalExcel = () => {
@@ -289,7 +320,10 @@ export function LogisticsDashboard({
       const res = importSpareparts(items);
       onNotify(res.message, !res.ok);
     } catch {
-      onNotify('Gagal membaca file Excel. Pastikan format kolom Kode OB, Nama Barang, Satuan.', true);
+      onNotify(
+        'Gagal membaca file Excel. Pastikan format kolom Kode OB, Nama Barang, Satuan.',
+        true
+      );
     } finally {
       e.target.value = '';
     }
@@ -310,16 +344,6 @@ export function LogisticsDashboard({
     }
   };
 
-  const handleConfirmFlagRevision = () => {
-    if (!flagTarget) return;
-    const res = flagMroForRevision(flagTarget.id, flagNote);
-    onNotify(res.message, !res.ok);
-    if (res.ok) {
-      setFlagTarget(null);
-      setFlagNote('');
-    }
-  };
-
   return (
     <div className="space-y-5">
       {/* Header & Main Tabs */}
@@ -328,23 +352,42 @@ export function LogisticsDashboard({
           <div>
             <p className="text-xs font-semibold text-sky-700">Logistik / Gudang</p>
             <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-              Rekap GS, Sparepart, Stok Kimia &amp; Master Kode OB
+              Pemeriksaan MRO, Rekap GS, Stok Kimia &amp; Kode OB
             </h1>
           </div>
-          <div className="flex items-center gap-3 text-xs text-slate-600">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
             <span>
               MRO Kimia ({formatDateId(selectedDate)}):{' '}
               <strong className="font-mono tabular-nums text-slate-900">{totalChemEvents}</strong>
             </span>
             <span aria-hidden="true">·</span>
             <span>
-              Sparepart Belum Lengkap:{' '}
-              <strong className="font-mono tabular-nums text-amber-700">
-                {pendingChecklistCount}
-              </strong>
+              Perlu Kirim ke PM:{' '}
+              <strong className="font-mono tabular-nums text-sky-700">{awaitingSendCount}</strong>
             </span>
           </div>
         </div>
+
+        {/* Alert banner for newly submitted MROs awaiting Logistik check & Send to PM */}
+        {awaitingSendCount > 0 && (
+          <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <p className="text-xs text-sky-900">
+              Ada <strong className="font-mono">{awaitingSendCount} MRO</strong> baru masuk dari
+              lapangan yang menunggu dicek / direvisi oleh Logistik sebelum dikirim ke Plant Manager.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setStatusFilter('Diperiksa Logistik');
+                onTabChange('semua');
+              }}
+              className="min-h-[36px] px-3.5 py-1.5 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-auto whitespace-nowrap"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>Cek &amp; Kirim ke PM ({awaitingSendCount})</span>
+            </button>
+          </div>
+        )}
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 p-1 bg-slate-100 rounded-xl">
           <button
@@ -518,19 +561,19 @@ export function LogisticsDashboard({
                         Akumulasi Pemakaian per Bahan Kimia
                       </h3>
                       <p className="text-xs text-slate-500">
-                        Klik baris bahan kimia untuk melihat rincian MRO per jam &amp; revisi jika perlu.
+                        Klik baris bahan kimia untuk melihat rincian MRO per jam, merevisi langsung, atau mengirim ke Plant Manager.
                       </p>
                     </div>
 
                     <div className="divide-y divide-slate-100">
                       {chemicalSummary.map((row) => {
-                        const isSelected = selectedChemCode === row.productCode;
+                        const isSelected = selectedChemKey === row.groupKey;
                         return (
                           <button
-                            key={row.productCode}
+                            key={row.groupKey}
                             type="button"
                             onClick={() =>
-                              setSelectedChemCode(isSelected ? null : row.productCode)
+                              setSelectedChemKey(isSelected ? null : row.groupKey)
                             }
                             className={`w-full text-left px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 transition-colors cursor-pointer ${
                               isSelected ? 'bg-sky-50/70' : 'hover:bg-slate-50'
@@ -543,7 +586,7 @@ export function LogisticsDashboard({
                                 </span>
                                 <span aria-hidden="true">·</span>
                                 <span className="font-mono tabular-nums">
-                                  {row.eventCount} kejadian MRO
+                                  {row.eventCount} pembubuhan MRO
                                 </span>
                               </div>
                               <p className="text-sm sm:text-base font-bold text-slate-900 mt-0.5 flex items-center gap-1.5">
@@ -576,7 +619,7 @@ export function LogisticsDashboard({
                           Rincian Per Kejadian · {formatDateId(selectedDate)}
                         </p>
                         <h3 className="text-sm sm:text-base font-bold text-slate-900">
-                          {activeDrilldown.productCode} — {activeDrilldown.productName} (
+                          {activeDrilldown.productName} (
                           <span className="font-mono tabular-nums">
                             {formatNumberId(activeDrilldown.totalQuantity)} {activeDrilldown.unit}
                           </span>
@@ -585,7 +628,7 @@ export function LogisticsDashboard({
                       </div>
                       <button
                         type="button"
-                        onClick={() => setSelectedChemCode(null)}
+                        onClick={() => setSelectedChemKey(null)}
                         className="min-h-[38px] min-w-[38px] rounded-lg text-slate-500 hover:bg-white flex items-center justify-center cursor-pointer"
                       >
                         <X className="w-4 h-4" />
@@ -593,65 +636,76 @@ export function LogisticsDashboard({
                     </div>
 
                     <div className="divide-y divide-slate-200">
-                      {activeDrilldown.transactions.map(({ mro, quantity, note }) => (
-                        <div
-                          key={`${mro.id}-${quantity}`}
-                          className="p-3.5 sm:px-5 flex flex-col gap-2.5"
-                        >
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                            <div className="space-y-0.5 min-w-0">
-                              <div className="flex flex-wrap items-center gap-x-2 text-xs">
-                                <span className="font-mono font-bold text-slate-900 tabular-nums">
-                                  {formatTimeId(mro.requestedAt)} WIB
-                                </span>
-                                <span aria-hidden="true">·</span>
-                                <span className="font-mono font-semibold text-sky-700">
-                                  No. {mro.mroNumber}
-                                </span>
-                                <span aria-hidden="true">·</span>
-                                <MroStatusLabel status={mro.status} />
+                      {activeDrilldown.transactions.map(
+                        ({ mro, quantity, manualProductNumber, note }) => (
+                          <div
+                            key={`${mro.id}-${quantity}`}
+                            className="p-3.5 sm:px-5 flex flex-col gap-2.5"
+                          >
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                              <div className="space-y-0.5 min-w-0">
+                                <div className="flex flex-wrap items-center gap-x-2 text-xs">
+                                  <span className="font-mono font-bold text-slate-900 tabular-nums">
+                                    {formatTimeId(mro.requestedAt)} WIB
+                                  </span>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="font-mono font-semibold text-sky-700">
+                                    No. {mro.mroNumber}
+                                  </span>
+                                  {manualProductNumber && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="font-mono text-slate-700">
+                                        Kode: {manualProductNumber}
+                                      </span>
+                                    </>
+                                  )}
+                                  <span aria-hidden="true">·</span>
+                                  <MroStatusLabel status={mro.status} />
+                                </div>
+                                <p className="text-xs text-slate-600">
+                                  {mro.requesterName} ({mro.requesterTitle})
+                                  {note ? ` · ${note}` : ''}
+                                </p>
                               </div>
-                              <p className="text-xs text-slate-600">
-                                {mro.requesterName} ({mro.requesterTitle})
-                                {note ? ` · ${note}` : ''}
-                              </p>
+                              <span className="font-mono font-bold text-sm text-slate-900 tabular-nums shrink-0">
+                                {formatNumberId(quantity)} {activeDrilldown.unit}
+                              </span>
                             </div>
-                            <span className="font-mono font-bold text-sm text-slate-900 tabular-nums shrink-0">
-                              {formatNumberId(quantity)} {activeDrilldown.unit}
-                            </span>
-                          </div>
 
-                          <div className="flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => onPrintMro(mro, selectedDateGsStatus)}
-                              className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
-                            >
-                              <FileText className="w-3.5 h-3.5" />
-                              <span>Lihat / Cetak Form MRO</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onEditMro(mro)}
-                              className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                              <span>Revisi MRO</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setFlagTarget(mro);
-                                setFlagNote('');
-                              }}
-                              className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-orange-700 bg-orange-50 hover:bg-orange-100 border border-orange-200 rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
-                            >
-                              <AlertTriangle className="w-3.5 h-3.5" />
-                              <span>Perlu Revisi</span>
-                            </button>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => onPrintMro(mro, selectedDateGsStatus)}
+                                className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <FileText className="w-3.5 h-3.5" />
+                                <span>Lihat / Cetak Form MRO</span>
+                              </button>
+                              {mro.status !== 'Ditolak' && (
+                                <button
+                                  type="button"
+                                  onClick={() => onEditMro(mro)}
+                                  className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                  <span>Revisi Langsung</span>
+                                </button>
+                              )}
+                              {mro.status === 'Diperiksa Logistik' && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSendToPm(mro)}
+                                  className="min-h-[36px] px-3.5 py-1.5 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  <Send className="w-3.5 h-3.5" />
+                                  <span>Kirim ke Plant Manager</span>
+                                </button>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        )
+                      )}
                     </div>
                   </section>
                 )}
@@ -840,19 +894,18 @@ export function LogisticsDashboard({
                                 className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
-                                <span>Revisi</span>
+                                <span>Revisi Langsung</span>
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setFlagTarget(mro);
-                                  setFlagNote('');
-                                }}
-                                className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-orange-700 bg-orange-50 hover:bg-orange-100 border border-orange-200 rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
-                              >
-                                <AlertTriangle className="w-3.5 h-3.5" />
-                                <span>Perlu Revisi</span>
-                              </button>
+                              {mro.status === 'Diperiksa Logistik' && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSendToPm(mro)}
+                                  className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  <Send className="w-3.5 h-3.5" />
+                                  <span>Kirim ke Plant Manager</span>
+                                </button>
+                              )}
                             </div>
                           </div>
                         </article>
@@ -866,12 +919,11 @@ export function LogisticsDashboard({
         </div>
       )}
 
-      {/* TAB 3: STOK BAHAN KIMIA + MASTER SPAREPART KODE OB (IMPORT EXCEL) */}
+      {/* TAB 3: STOK BAHAN KIMIA + MASTER SPAREPART KODE OB */}
       {activeTab === 'stok_master' && (
         <div className="space-y-6">
           <ChemicalStockBoard canEdit={true} onNotify={onNotify} />
 
-          {/* Master Sparepart Kode OB + Excel Import */}
           <section className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div>
@@ -911,7 +963,6 @@ export function LogisticsDashboard({
               </div>
             </div>
 
-            {/* Quick Add Manual Sparepart */}
             <form
               onSubmit={handleAddSparepartManual}
               className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200"
@@ -948,7 +999,6 @@ export function LogisticsDashboard({
               </button>
             </form>
 
-            {/* Search Master Sparepart */}
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -996,7 +1046,7 @@ export function LogisticsDashboard({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari No. MRO (5 digit), Kode OB, tanggal, pemohon, atau nama barang..."
+                placeholder="Cari No. MRO (5 digit), Kode / Product No, tanggal, pemohon, atau nama barang..."
                 className="w-full min-h-[44px] pl-10 pr-3.5 py-2 text-sm bg-white border border-slate-300 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-600"
               />
             </div>
@@ -1018,9 +1068,9 @@ export function LogisticsDashboard({
                 className="min-h-[44px] px-3 py-2 text-xs sm:text-sm bg-white border border-slate-300 rounded-xl text-slate-900"
               >
                 <option value="semua">Semua Status</option>
-                <option value="Menunggu Approval">Menunggu Approval</option>
+                <option value="Diperiksa Logistik">Diperiksa Logistik</option>
+                <option value="Menunggu Approval">Menunggu Approval (PM)</option>
                 <option value="Disetujui Plant Manager">Disetujui</option>
-                <option value="Perlu Revisi">Perlu Revisi</option>
                 <option value="Ditolak">Ditolak</option>
               </select>
               <button
@@ -1048,7 +1098,7 @@ export function LogisticsDashboard({
               </div>
             ) : (
               <div className="divide-y divide-slate-200">
-                {filteredAllMros.map((mro) => (
+                {filteredAllMros.slice(0, 80).map((mro) => (
                   <div
                     key={mro.id}
                     className="p-4 sm:px-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 hover:bg-slate-50/60"
@@ -1081,7 +1131,7 @@ export function LogisticsDashboard({
                       </p>
                       {mro.revisionHistory && mro.revisionHistory.length > 0 && (
                         <p className="text-[11px] text-slate-500">
-                          Riwayat revisi terakhir:{' '}
+                          Revisi terakhir:{' '}
                           {mro.revisionHistory[mro.revisionHistory.length - 1].note} (oleh{' '}
                           {mro.revisionHistory[mro.revisionHistory.length - 1].byName})
                         </p>
@@ -1107,83 +1157,37 @@ export function LogisticsDashboard({
                       </button>
 
                       {mro.status !== 'Ditolak' && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => onEditMro(mro)}
-                            className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            <span>Revisi</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setFlagTarget(mro);
-                              setFlagNote('');
-                            }}
-                            className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-orange-700 bg-orange-50 hover:bg-orange-100 border border-orange-200 rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <AlertTriangle className="w-3.5 h-3.5" />
-                            <span>Perlu Revisi</span>
-                          </button>
-                        </>
+                        <button
+                          type="button"
+                          onClick={() => onEditMro(mro)}
+                          className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-xl inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Revisi</span>
+                        </button>
+                      )}
+
+                      {mro.status === 'Diperiksa Logistik' && (
+                        <button
+                          type="button"
+                          onClick={() => handleSendToPm(mro)}
+                          className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-xl inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          <span>Kirim ke Plant Manager</span>
+                        </button>
                       )}
                     </div>
                   </div>
                 ))}
+                {filteredAllMros.length > 80 && (
+                  <div className="px-5 py-3 text-xs text-slate-500 bg-slate-50 text-center">
+                    Menampilkan 80 transaksi terbaru dari total {filteredAllMros.length} MRO. Gunakan pencarian atau Export Excel untuk melihat seluruh data.
+                  </div>
+                )}
               </div>
             )}
           </section>
-        </div>
-      )}
-
-      {/* Modal Flag Perlu Revisi */}
-      {flagTarget && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
-            <div>
-              <p className="text-xs font-mono font-semibold text-slate-500">
-                No. MRO {flagTarget.mroNumber}
-              </p>
-              <h3 className="text-base font-bold text-slate-900 mt-0.5">
-                Tandai MRO Perlu Revisi
-              </h3>
-              <p className="text-xs text-slate-600 mt-1">
-                Tuliskan bagian yang salah (jumlah, Kode OB, atau nama barang) agar pemohon dapat memperbaiki atau langsung revisi.
-              </p>
-            </div>
-
-            <textarea
-              rows={3}
-              value={flagNote}
-              onChange={(e) => setFlagNote(e.target.value)}
-              placeholder="Contoh: Kode OB Impeller belum sesuai atau jumlah seharusnya 125 kg."
-              className="w-full px-3 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-600"
-              autoFocus
-            />
-
-            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setFlagTarget(null)}
-                className="min-h-[44px] px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmFlagRevision}
-                className="min-h-[44px] px-5 py-2 text-xs font-semibold text-white bg-orange-600 hover:bg-orange-700 rounded-xl cursor-pointer"
-              >
-                Tandai Perlu Revisi
-              </button>
-            </div>
-          </div>
         </div>
       )}
     </div>

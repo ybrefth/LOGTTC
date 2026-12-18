@@ -70,13 +70,13 @@ export function SettingsView({ onNotify }: SettingsViewProps) {
             <ul className="mt-2 space-y-1.5 text-xs sm:text-sm text-slate-600 list-disc pl-4">
               <li>Tidak ada barang keluar tanpa Nomor MRO resmi 5 digit (`00001`, `00002`, dst.).</li>
               <li>
-                Pemohon dicatat sebagai Leader / SPV Produksi atau Leader / SPV Maintenance, dan disetujui oleh Plant Manager.
+                MRO Bahan Kimia dicatat 1 bahan kimia per pembubuhan; MRO Sparepart mendukung multi-item.
               </li>
               <li>
-                Stok bahan kimia terpantau langsung di web tanpa perlu membuka Open Bravo, dan dapat direvisi jika terjadi kesalahan input.
+                MRO masuk ke Logistik untuk dicek/direvisi langsung (beserta notifikasi perubahan) sebelum dikirim ke Plant Manager.
               </li>
               <li>
-                Template cetak standar MOYA (`MIH/SCMA/FM-014 Rev00`) disiapkan dalam ukuran A5 Landscape.
+                Template cetak standar MOYA (`MIH/SCMA/FM-014 Rev00`) disiapkan pas 1 lembar ukuran A5 Portrait.
               </li>
             </ul>
           </div>

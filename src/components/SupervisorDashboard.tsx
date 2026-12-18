@@ -17,6 +17,7 @@ export function SupervisorDashboard({ onPrintMro, onNotify }: SupervisorDashboar
   const [rejectTarget, setRejectTarget] = useState<MroDocument | null>(null);
   const [rejectNote, setRejectNote] = useState('');
 
+  // Strict gate: MROs still in 'Diperiksa Logistik' MUST NOT appear in Plant Manager queue
   const pendingList = useMemo(() => {
     return mros
       .filter((m) => m.status === 'Menunggu Approval')
@@ -26,7 +27,7 @@ export function SupervisorDashboard({ onPrintMro, onNotify }: SupervisorDashboar
 
   const processedList = useMemo(() => {
     return mros
-      .filter((m) => m.status !== 'Menunggu Approval')
+      .filter((m) => m.status === 'Disetujui Plant Manager' || m.status === 'Ditolak')
       .filter((m) => (typeFilter === 'semua' ? true : m.type === typeFilter))
       .sort((a, b) => new Date(b.requestedAt).getTime() - new Date(a.requestedAt).getTime());
   }, [mros, typeFilter]);
@@ -60,6 +61,9 @@ export function SupervisorDashboard({ onPrintMro, onNotify }: SupervisorDashboar
             <h1 className="text-xl font-bold text-slate-900 tracking-tight">
               Pemeriksaan &amp; Persetujuan MRO
             </h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Hanya menampilkan MRO yang sudah diperiksa dan dikirim oleh Logistik.
+            </p>
           </div>
           <span className="text-xs font-mono text-slate-600 tabular-nums">
             Antrian menunggu: <strong className="text-amber-700">{pendingList.length}</strong>

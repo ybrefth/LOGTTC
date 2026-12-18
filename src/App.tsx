@@ -132,7 +132,6 @@ function AppContent() {
           ) : (
             <FieldMroWorkspace
               onOpenCreate={handleOpenCreate}
-              onEditMro={handleOpenEdit}
               onPrintMro={handlePrintMro}
             />
           )}
