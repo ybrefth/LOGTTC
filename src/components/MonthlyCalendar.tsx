@@ -5,6 +5,8 @@ import { toLocalDateKey } from '../utils/formatters';
 export interface CalendarDayBadge {
   count: number;
   gsDone?: boolean;
+  variant?: 'default' | 'pending' | 'approved';
+  title?: string;
 }
 
 interface MonthlyCalendarProps {
@@ -162,6 +164,9 @@ export function MonthlyCalendar({
           const isSelected = cell.dateKey === selectedDate;
           const isToday = cell.dateKey === todayKey;
 
+          const isPendingDay = info?.variant === 'pending';
+          const isApprovedDay = info?.variant === 'approved';
+
           return (
             <button
               key={cell.dateKey}
@@ -176,6 +181,10 @@ export function MonthlyCalendar({
               className={`min-h-[46px] sm:min-h-[52px] p-1 rounded-xl flex flex-col items-center justify-between transition-colors cursor-pointer border ${
                 isSelected
                   ? 'bg-sky-700 text-white border-sky-700'
+                  : isPendingDay
+                  ? 'bg-rose-50 text-rose-950 border-rose-200 hover:bg-rose-100/70'
+                  : isApprovedDay
+                  ? 'bg-emerald-50 text-emerald-950 border-emerald-200 hover:bg-emerald-100/70'
                   : isToday
                   ? 'bg-sky-50/70 text-slate-900 border-sky-300 hover:bg-sky-50'
                   : cell.inMonth
@@ -185,7 +194,15 @@ export function MonthlyCalendar({
             >
               <span
                 className={`text-xs sm:text-sm font-mono tabular-nums ${
-                  isSelected ? 'font-bold' : isToday ? 'font-bold text-sky-800' : 'font-medium'
+                  isSelected
+                    ? 'font-bold'
+                    : isPendingDay
+                    ? 'font-bold text-rose-800'
+                    : isApprovedDay
+                    ? 'font-bold text-emerald-800'
+                    : isToday
+                    ? 'font-bold text-sky-800'
+                    : 'font-medium'
                 }`}
               >
                 {cell.dayNum}
@@ -196,12 +213,29 @@ export function MonthlyCalendar({
                   <span
                     className={`text-[10px] font-mono font-bold tabular-nums px-1.5 py-0.5 rounded-md leading-none ${
                       isSelected
-                        ? 'bg-white/20 text-white'
+                        ? isPendingDay
+                          ? 'bg-rose-500 text-white'
+                          : isApprovedDay
+                          ? 'bg-emerald-500 text-white'
+                          : info?.gsDone
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-slate-200 text-slate-800'
+                        : isPendingDay
+                        ? 'bg-rose-600 text-white'
+                        : isApprovedDay
+                        ? 'bg-emerald-600 text-white'
                         : info?.gsDone
                         ? 'bg-emerald-100 text-emerald-800'
                         : 'bg-slate-200 text-slate-800'
                     }`}
-                    title={`${count} MRO`}
+                    title={
+                      info?.title ||
+                      (isPendingDay
+                        ? `${count} MRO (ada yang belum di-approve)`
+                        : isApprovedDay
+                        ? `${count} MRO (sudah di-approve)`
+                        : `${count} MRO`)
+                    }
                   >
                     {count}
                   </span>

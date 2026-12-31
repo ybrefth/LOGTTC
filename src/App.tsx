@@ -21,7 +21,7 @@ interface ToastMessage {
 }
 
 function AppContent() {
-  const { currentUser, gsDailyMap } = useMro();
+  const { currentUser, gsDailyMap, mros, approveMro } = useMro();
   const [activeSection, setActiveSection] = useState<NavSection>('workspace');
   const [formModalOpen, setFormModalOpen] = useState(false);
   const [editingMro, setEditingMro] = useState<MroDocument | null>(null);
@@ -149,8 +149,20 @@ function AppContent() {
       </div>
 
       <MroPrintModal
-        mro={printTarget?.mro || null}
+        mro={
+          printTarget
+            ? mros.find((m) => m.id === printTarget.mro.id) || printTarget.mro
+            : null
+        }
         gsStatus={printTarget?.gsStatus}
+        onApprove={
+          currentUser.role === 'plantmanager'
+            ? (targetMro) => {
+                const res = approveMro(targetMro.id);
+                notify(res.message, !res.ok);
+              }
+            : undefined
+        }
         onClose={() => setPrintTarget(null)}
       />
 

@@ -13,12 +13,12 @@ import {
 import { formatNumberId, generateNextMroNumber } from '../utils/formatters';
 
 const STORAGE_KEYS = {
-  user: 'moya_mro_v4_user',
-  mros: 'moya_mro_v4_mros',
-  gsDailyMap: 'moya_mro_v4_gs_daily',
-  chemicals: 'moya_mro_v4_chemicals',
-  chemicalLogs: 'moya_mro_v4_chemical_logs',
-  sparepartMaster: 'moya_mro_v4_sparepart_master',
+  user: 'moya_mro_v6_user',
+  mros: 'moya_mro_v6_mros',
+  gsDailyMap: 'moya_mro_v6_gs_daily',
+  chemicals: 'moya_mro_v6_chemicals',
+  chemicalLogs: 'moya_mro_v6_chemical_logs',
+  sparepartMaster: 'moya_mro_v6_sparepart_master',
 };
 
 interface CreateMroInput {

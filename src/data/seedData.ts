@@ -60,14 +60,13 @@ export const DEMO_USERS: UserAccount[] = [
 
 export function buildSeedChemicals(nowIso: string): ChemicalMaterial[] {
   return [
-    { id: 'mat-chm-001', code: 'CHM-001', name: 'Kapur Powder', unit: 'kg', stock: 1850, minStock: 500, updatedAt: nowIso },
-    { id: 'mat-chm-002', code: 'CHM-002', name: 'PAS', unit: 'kg', stock: 1120, minStock: 300, updatedAt: nowIso },
-    { id: 'mat-chm-003', code: 'CHM-003', name: 'Purefloc', unit: 'kg', stock: 940, minStock: 250, updatedAt: nowIso },
-    { id: 'mat-chm-004', code: 'CHM-004', name: 'PAC', unit: 'kg', stock: 2150, minStock: 600, updatedAt: nowIso },
-    { id: 'mat-chm-005', code: 'CHM-005', name: 'Klorin', unit: 'kg', stock: 645, minStock: 200, updatedAt: nowIso },
-    { id: 'mat-chm-006', code: 'CHM-006', name: 'Kaporit', unit: 'kg', stock: 480, minStock: 150, updatedAt: nowIso },
-    { id: 'mat-chm-007', code: 'CHM-007', name: 'Caustic Soda', unit: 'kg', stock: 850, minStock: 250, updatedAt: nowIso },
-    { id: 'mat-chm-008', code: 'CHM-008', name: 'Polymer', unit: 'kg', stock: 295, minStock: 100, updatedAt: nowIso },
+    { id: 'mat-chm-001', code: 'CHM-001', name: 'PAC', unit: 'kg', stock: 2150, minStock: 600, updatedAt: nowIso },
+    { id: 'mat-chm-002', code: 'CHM-002', name: 'PAS N240', unit: 'kg', stock: 1480, minStock: 400, updatedAt: nowIso },
+    { id: 'mat-chm-003', code: 'CHM-003', name: 'CKM Polymer', unit: 'kg', stock: 320, minStock: 100, updatedAt: nowIso },
+    { id: 'mat-chm-004', code: 'CHM-004', name: 'Caustic Soda', unit: 'kg', stock: 850, minStock: 250, updatedAt: nowIso },
+    { id: 'mat-chm-005', code: 'CHM-005', name: 'Kaporit', unit: 'kg', stock: 480, minStock: 150, updatedAt: nowIso },
+    { id: 'mat-chm-006', code: 'CHM-006', name: 'Polyquat', unit: 'kg', stock: 420, minStock: 120, updatedAt: nowIso },
+    { id: 'mat-chm-007', code: 'CHM-007', name: 'Purefloc', unit: 'kg', stock: 940, minStock: 250, updatedAt: nowIso },
   ];
 }
 
@@ -99,9 +98,18 @@ interface ChemTemplate {
   notes: string[];
 }
 
-const CHEM_TEMPLATES: ChemTemplate[] = [
+const PAS_TEMPLATE: ChemTemplate = {
+  chemicalCode: 'CHM-002',
+  productName: 'PAS N240',
+  unit: 'kg',
+  quantities: [50, 75, 100, 60],
+  productNumbers: ['PAS-240A', '', 'PAS-240B', ''],
+  notes: [],
+};
+
+const OTHER_CHEM_TEMPLATES: ChemTemplate[] = [
   {
-    chemicalCode: 'CHM-004',
+    chemicalCode: 'CHM-001',
     productName: 'PAC',
     unit: 'kg',
     quantities: [125, 150, 175, 100],
@@ -109,47 +117,15 @@ const CHEM_TEMPLATES: ChemTemplate[] = [
     notes: ['Pembubuhan bak koagulasi', 'Dosing clarifier air baku', 'Penambahan saat turbiditas naik'],
   },
   {
-    chemicalCode: 'CHM-001',
-    productName: 'Kapur Powder',
-    unit: 'kg',
-    quantities: [50, 75, 25, 100],
-    productNumbers: ['D1-25', '', 'D1-28', 'D1-25'],
-    notes: ['Kode karung kapur / penyesuaian pH', 'Pembubuhan tangki kapur', 'Stabilisasi pH intake'],
-  },
-  {
-    chemicalCode: 'CHM-005',
-    productName: 'Klorin',
-    unit: 'kg',
-    quantities: [30, 35, 25, 40],
-    productNumbers: ['CL2-4237', '', 'CL2-4240', ''],
-    notes: ['Change over Cl2 / Al ko153', 'Desinfeksi bak reservoir', 'Kontrol sisa klorin outlet'],
-  },
-  {
-    chemicalCode: 'CHM-002',
-    productName: 'PAS',
-    unit: 'kg',
-    quantities: [60, 80, 75, 90],
-    productNumbers: ['PAS-03', '', 'PAS-07', ''],
-    notes: ['Pembubuhan koagulan air baku', 'Dosing jalur B', 'Penyesuaian flokulasi'],
-  },
-  {
     chemicalCode: 'CHM-003',
-    productName: 'Purefloc',
+    productName: 'CKM Polymer',
     unit: 'kg',
-    quantities: [40, 50, 35, 60],
-    productNumbers: ['', 'PF-12', '', 'PF-14'],
-    notes: ['Pembubuhan clarifier unit 2', 'Pengendapan lumpur bak 1', 'Dosing rutin shift'],
+    quantities: [10, 15, 12, 20],
+    productNumbers: ['CKM-09', '', 'CKM-12', ''],
+    notes: ['Koagulan bantu clarifier', 'Pembubuhan unit dewatering', 'Optimasi pembentukan flok'],
   },
   {
-    chemicalCode: 'CHM-006',
-    productName: 'Kaporit',
-    unit: 'kg',
-    quantities: [15, 20, 25, 30],
-    productNumbers: ['KPT-104', '', 'KPT-108', ''],
-    notes: ['Backwash filter pasir cepat', 'Desinfeksi bak penampung', 'Standby klorinasi'],
-  },
-  {
-    chemicalCode: 'CHM-007',
+    chemicalCode: 'CHM-004',
     productName: 'Caustic Soda',
     unit: 'kg',
     quantities: [30, 40, 25, 50],
@@ -157,25 +133,41 @@ const CHEM_TEMPLATES: ChemTemplate[] = [
     notes: ['Kontrol alkalinitas air bersih', 'Koreksi pH keluaran filter', 'Dosing tangki soda'],
   },
   {
-    chemicalCode: 'CHM-008',
-    productName: 'Polymer',
+    chemicalCode: 'CHM-005',
+    productName: 'Kaporit',
     unit: 'kg',
-    quantities: [10, 15, 12, 20],
-    productNumbers: ['POL-09', '', 'POL-12', ''],
-    notes: ['Koagulan bantu clarifier', 'Pembubuhan unit dewatering', 'Optimasi pembentukan flok'],
+    quantities: [15, 20, 25, 30],
+    productNumbers: ['KPT-104', '', 'KPT-108', ''],
+    notes: ['Backwash filter pasir cepat', 'Desinfeksi bak penampung', 'Standby klorinasi'],
+  },
+  {
+    chemicalCode: 'CHM-006',
+    productName: 'Polyquat',
+    unit: 'kg',
+    quantities: [20, 25, 30, 15],
+    productNumbers: ['', 'PQ-04', '', 'PQ-08'],
+    notes: ['Kontrol alga bak reservoir', 'Dosing tambahan intake', 'Pembubuhan rutin shift'],
+  },
+  {
+    chemicalCode: 'CHM-007',
+    productName: 'Purefloc',
+    unit: 'kg',
+    quantities: [40, 50, 35, 60],
+    productNumbers: ['', 'PF-12', '', 'PF-14'],
+    notes: ['Pembubuhan clarifier unit 2', 'Pengendapan lumpur bak 1', 'Dosing rutin shift'],
   },
 ];
 
-const SPECIFIC_TIMES: [number, number][] = [
-  [4, 15],
-  [7, 15],
-  [9, 30],
-  [11, 45],
+const PAS_TIMES: [number, number][] = [
+  [6, 15],
   [13, 40],
+  [19, 25],
+];
+
+const OTHER_CHEM_TIMES: [number, number][] = [
+  [9, 10],
   [16, 5],
-  [18, 37],
-  [21, 10],
-  [22, 58],
+  [21, 15],
 ];
 
 const SPAREPART_BUNDLES: Omit<MroLineItem, 'id'>[][] = [
@@ -262,69 +254,58 @@ export function buildSeedData(): {
   const rawDocs: Omit<MroDocument, 'mroNumber'>[] = [];
   const gsDailyMap: Record<string, GsDailyStatus> = {};
 
-  // Generate complete daily records for ALL days in November 2026 (1-30) and December 2026 (1-31)
+  // Generate MROs strictly from 1 November 2026 to 31 December 2026
   const monthsToSeed = [
-    { year: 2026, monthIndex: 10, days: 30 }, // November 2026
-    { year: 2026, monthIndex: 11, days: 31 }, // December 2026
+    { year: 2026, monthIndex: 10, days: 30 }, // November 2026 (1-30)
+    { year: 2026, monthIndex: 11, days: 31 }, // December 2026 (1-31)
   ];
 
-  let eventIdx = 0;
+  let otherIdx = 0;
 
   for (const { year, monthIndex, days } of monthsToSeed) {
     for (let day = 1; day <= days; day++) {
       const dateKey = `${year}-${pad2(monthIndex + 1)}-${pad2(day)}`;
       const isNov = monthIndex === 10;
-      const isDecCompleted = monthIndex === 11 && day <= 14;
-      const isDec15 = monthIndex === 11 && day === 15;
-      const isDec16 = monthIndex === 11 && day === 16;
+      const isDecCompleted = monthIndex === 11 && day <= 27;
+      const isDec28 = monthIndex === 11 && day === 28;
+      const isDec29 = monthIndex === 11 && day === 29;
+      const isDec30 = monthIndex === 11 && day === 30;
+      const isDec31 = monthIndex === 11 && day === 31;
 
-      // Mark GS done for Nov 1-30 and Dec 1-14
+      // Mark GS done for Nov 1-30 and Dec 1-27
       if (isNov || isDecCompleted) {
+        const nextDay = day < days ? day + 1 : day;
         gsDailyMap[dateKey] = {
           date: dateKey,
           status: 'Sudah Input GS',
-          updatedAt: makeIsoLocal(year, monthIndex, Math.min(day + 1, days), 8, 10),
+          updatedAt: makeIsoLocal(year, monthIndex, nextDay, 8, 10),
           updatedBy: 'Rina Kusuma',
         };
       }
 
-      // 2 chemical dosing MROs per day (each MRO strictly 1 chemical item)
-      for (let slot = 0; slot < 2; slot++) {
-        const tpl = CHEM_TEMPLATES[(eventIdx + slot * 3) % CHEM_TEMPLATES.length];
-        const [hour, minute] = SPECIFIC_TIMES[(eventIdx + slot * 4) % SPECIFIC_TIMES.length];
-        const qty = tpl.quantities[(day + slot) % tpl.quantities.length];
-        const prodNo = tpl.productNumbers[(day + slot) % tpl.productNumbers.length];
-        const noteText = tpl.notes[(day + slot) % tpl.notes.length];
+      // 2-3x pembubuhan PAS N240 per day (each MRO = 1 chemical item)
+      const pasCount = day % 2 === 0 ? 3 : 2;
+      for (let slot = 0; slot < pasCount; slot++) {
+        const [hour, minute] = PAS_TIMES[slot];
+        const qty = PAS_TEMPLATE.quantities[(day + slot) % PAS_TEMPLATE.quantities.length];
+        const prodNo =
+          PAS_TEMPLATE.productNumbers[(day + slot) % PAS_TEMPLATE.productNumbers.length];
+        const requestedIso = makeIsoLocal(year, monthIndex, day, hour, minute);
 
-        // Determine realistic status
         let status: MroStatus = 'Disetujui Plant Manager';
-        if (isDec15 && slot === 1) {
-          status = 'Menunggu Approval';
-        } else if (isDec16 && slot === 0) {
-          status = 'Menunggu Approval';
-        } else if (isDec16 && slot === 1) {
-          status = 'Diperiksa Logistik';
-        }
+        if (isDec28 && slot === pasCount - 1) status = 'Menunggu Approval';
+        if (isDec29 && slot >= 1) status = 'Menunggu Approval';
+        if (isDec30 && slot === 1) status = 'Menunggu Approval';
+        if (isDec30 && slot === 2) status = 'Diperiksa Logistik';
+        if (isDec31 && slot === 0) status = 'Menunggu Approval';
+        if (isDec31 && slot >= 1) status = 'Diperiksa Logistik';
 
-        // Override Dec 16 slot 1 to showcase exact Kapur Powder 18:37 D1-25 example
-        const isKapurExample = isDec16 && slot === 1;
-        const finalHour = isKapurExample ? 18 : hour;
-        const finalMin = isKapurExample ? 37 : minute;
-        const finalChemCode = isKapurExample ? 'CHM-001' : tpl.chemicalCode;
-        const finalChemName = isKapurExample ? 'Kapur Powder' : tpl.productName;
-        const finalProdNo = isKapurExample ? 'D1-25' : prodNo;
-        const finalQty = isKapurExample ? 50 : qty;
-        const finalNote = isKapurExample
-          ? 'Pembubuhan jam 18.37 — kode karung kapur'
-          : `${noteText} (${pad2(finalHour)}.${pad2(finalMin)})`;
-
-        const requestedIso = makeIsoLocal(year, monthIndex, day, finalHour, finalMin);
-
-        // Showcase Logistik revision + unread notification on Dec 15 slot 1
-        const hasLogistikRevision = isDec15 && slot === 1;
+        const hasLogistikRevision = isDec29 && slot === 1;
+        const sentToPm =
+          status === 'Menunggu Approval' || status === 'Disetujui Plant Manager';
 
         rawDocs.push({
-          id: `mro-seed-${dateKey}-c${slot}`,
+          id: `mro-seed-${dateKey}-pas-${slot}`,
           type: 'kimia',
           department: 'Produksi',
           opco: OPCO_NAME,
@@ -336,21 +317,17 @@ export function buildSeedData(): {
           requesterNpp: '10421',
           requesterTitle: 'Leader / SPV Produksi',
           status,
-          sentToPmAt:
-            status === 'Menunggu Approval' || status === 'Disetujui Plant Manager'
-              ? makeIsoLocal(year, monthIndex, day, Math.min(finalHour + 1, 23), 5)
-              : undefined,
-          sentToPmBy:
-            status === 'Menunggu Approval' || status === 'Disetujui Plant Manager'
-              ? 'Rina Kusuma'
-              : undefined,
+          sentToPmAt: sentToPm
+            ? makeIsoLocal(year, monthIndex, day, Math.min(hour + 1, 23), 5)
+            : undefined,
+          sentToPmBy: sentToPm ? 'Rina Kusuma' : undefined,
           approverAction:
             status === 'Disetujui Plant Manager'
               ? {
                   name: 'Hendra Wijaya',
                   npp: '10089',
                   title: 'Plant Manager',
-                  at: makeIsoLocal(year, monthIndex, day, Math.min(finalHour + 2, 23), 20),
+                  at: makeIsoLocal(year, monthIndex, day, Math.min(hour + 2, 23), 20),
                   decision: 'approved',
                 }
               : undefined,
@@ -358,53 +335,107 @@ export function buildSeedData(): {
             ? [
                 {
                   id: `rev-seed-${dateKey}`,
-                  at: makeIsoLocal(year, monthIndex, day, 19, 15),
+                  at: makeIsoLocal(year, monthIndex, day, 14, 15),
                   byName: 'Rina Kusuma',
                   byRole: 'Logistik / Gudang',
                   actionType: 'revised',
-                  note: 'Penyesuaian qty aktual timbang karung dari 150 kg menjadi 125 kg',
-                  changesSummary: `${finalChemName}: 150 kg → ${finalQty} kg`,
+                  note: 'Penyesuaian qty aktual timbang karung PAS N240',
+                  changesSummary: `PAS N240: 100 kg → ${qty} kg`,
                 },
               ]
             : undefined,
           logisticsChangeNotice: hasLogistikRevision
             ? {
                 id: `notice-seed-${dateKey}`,
-                at: makeIsoLocal(year, monthIndex, day, 19, 15),
+                at: makeIsoLocal(year, monthIndex, day, 14, 15),
                 byName: 'Rina Kusuma',
-                reason: 'Penyesuaian qty aktual timbang karung dari 150 kg menjadi 125 kg',
-                summary: `${finalChemName}: 150 kg → ${finalQty} kg`,
+                reason: 'Penyesuaian qty aktual timbang karung PAS N240',
+                summary: `PAS N240: 100 kg → ${qty} kg`,
                 seenByRequester: false,
               }
             : undefined,
           items: [
             {
-              id: `it-seed-${dateKey}-c${slot}`,
-              chemicalCode: finalChemCode,
-              productCode: finalProdNo,
-              productName: finalChemName,
-              unit: tpl.unit,
-              quantity: finalQty,
-              note: finalNote,
+              id: `it-seed-${dateKey}-pas-${slot}`,
+              chemicalCode: PAS_TEMPLATE.chemicalCode,
+              productCode: prodNo,
+              productName: PAS_TEMPLATE.productName,
+              unit: PAS_TEMPLATE.unit,
+              quantity: qty,
+              note: `${pad2(hour)}.${pad2(minute)}`,
             },
           ],
         });
-
-        eventIdx += 1;
       }
 
-      // Add Sparepart MROs periodically across Nov & Dec (every 3 days + Dec 15 & Dec 16)
-      const includeSparepart = day % 4 === 0 || isDec15 || isDec16;
+      // 1 additional chemical pembubuhan per day rotating through the other 6 chemicals
+      const tpl = OTHER_CHEM_TEMPLATES[otherIdx % OTHER_CHEM_TEMPLATES.length];
+      const [otherHour, otherMin] = OTHER_CHEM_TIMES[otherIdx % OTHER_CHEM_TIMES.length];
+      const otherQty = tpl.quantities[(day + otherIdx) % tpl.quantities.length];
+      const otherProdNo = tpl.productNumbers[(day + otherIdx) % tpl.productNumbers.length];
+      const otherNote = tpl.notes[(day + otherIdx) % tpl.notes.length];
+      const otherIso = makeIsoLocal(year, monthIndex, day, otherHour, otherMin);
+
+      let otherStatus: MroStatus = 'Disetujui Plant Manager';
+      if (isDec30) otherStatus = 'Menunggu Approval';
+      if (isDec31) otherStatus = 'Diperiksa Logistik';
+
+      const otherSentToPm =
+        otherStatus === 'Menunggu Approval' || otherStatus === 'Disetujui Plant Manager';
+
+      rawDocs.push({
+        id: `mro-seed-${dateKey}-other`,
+        type: 'kimia',
+        department: 'Produksi',
+        opco: OPCO_NAME,
+        title: 'Pengambilan Bahan Kimia',
+        requestedAt: otherIso,
+        createdAt: otherIso,
+        requesterUsername: 'operator',
+        requesterName: 'Andi Pratama',
+        requesterNpp: '10421',
+        requesterTitle: 'Leader / SPV Produksi',
+        status: otherStatus,
+        sentToPmAt: otherSentToPm
+          ? makeIsoLocal(year, monthIndex, day, Math.min(otherHour + 1, 23), 10)
+          : undefined,
+        sentToPmBy: otherSentToPm ? 'Rina Kusuma' : undefined,
+        approverAction:
+          otherStatus === 'Disetujui Plant Manager'
+            ? {
+                name: 'Hendra Wijaya',
+                npp: '10089',
+                title: 'Plant Manager',
+                at: makeIsoLocal(year, monthIndex, day, Math.min(otherHour + 2, 23), 25),
+                decision: 'approved',
+              }
+            : undefined,
+        items: [
+          {
+            id: `it-seed-${dateKey}-other`,
+            chemicalCode: tpl.chemicalCode,
+            productCode: otherProdNo,
+            productName: tpl.productName,
+            unit: tpl.unit,
+            quantity: otherQty,
+            note: `${otherNote} (${pad2(otherHour)}.${pad2(otherMin)})`,
+          },
+        ],
+      });
+      otherIdx += 1;
+
+      // Periodic Sparepart MROs across Nov & Dec 2026
+      const includeSparepart = day % 5 === 0 || isDec29 || isDec30;
       if (includeSparepart) {
         const bundle = SPAREPART_BUNDLES[(day + monthIndex) % SPAREPART_BUNDLES.length];
-        const requestedIso = makeIsoLocal(year, monthIndex, day, 10, 20);
+        const spIso = makeIsoLocal(year, monthIndex, day, 10, 20);
 
         let spStatus: MroStatus = 'Disetujui Plant Manager';
-        if (isDec15) spStatus = 'Menunggu Approval';
-        if (isDec16) spStatus = 'Diperiksa Logistik';
+        if (isDec29) spStatus = 'Menunggu Approval';
+        if (isDec30) spStatus = 'Diperiksa Logistik';
 
         const checksDone = spStatus === 'Disetujui Plant Manager';
-        const hasSpRevision = isDec15;
+        const hasSpRevision = isDec29;
 
         rawDocs.push({
           id: `mro-seed-${dateKey}-sp`,
@@ -412,8 +443,8 @@ export function buildSeedData(): {
           department: 'Maintenance',
           opco: OPCO_NAME,
           title: 'Pengambilan Material Gudang',
-          requestedAt: requestedIso,
-          createdAt: requestedIso,
+          requestedAt: spIso,
+          createdAt: spIso,
           requesterUsername: 'teknisi',
           requesterName: 'Budi Santoso',
           requesterNpp: '10518',
@@ -493,29 +524,29 @@ export function buildSeedData(): {
   const chemicalLogs: ChemicalStockLog[] = [
     {
       id: 'clog-1',
-      chemicalCode: 'CHM-004',
+      chemicalCode: 'CHM-001',
       chemicalName: 'PAC',
       unit: 'kg',
       changeType: 'masuk',
       quantity: 1000,
-      previousStock: 1375,
-      newStock: 2375,
+      previousStock: 1150,
+      newStock: 2150,
       note: 'Kedatangan PO Bahan Kimia PAC',
       actorName: 'Rina Kusuma',
-      createdAt: makeIsoLocal(2026, 11, 15, 8, 0),
+      createdAt: makeIsoLocal(2026, 11, 28, 8, 0),
     },
     {
       id: 'clog-2',
-      chemicalCode: 'CHM-001',
-      chemicalName: 'Kapur Powder',
+      chemicalCode: 'CHM-002',
+      chemicalName: 'PAS N240',
       unit: 'kg',
       changeType: 'keluar',
-      quantity: 50,
-      previousStock: 1900,
-      newStock: 1850,
-      note: 'Pembubuhan jam 18.37 — kode karung D1-25',
+      quantity: 75,
+      previousStock: 1555,
+      newStock: 1480,
+      note: '13.40',
       actorName: 'Andi Pratama',
-      createdAt: makeIsoLocal(2026, 11, 16, 18, 37),
+      createdAt: makeIsoLocal(2026, 11, 30, 13, 40),
     },
   ];
 

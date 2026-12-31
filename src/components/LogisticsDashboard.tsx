@@ -108,23 +108,55 @@ export function LogisticsDashboard({
     [mros]
   );
 
-  // Calendar day counts
+  const isSparepartComplete = (m: MroDocument) =>
+    Boolean(m.sparepartChecks?.stockCardUpdated) &&
+    Boolean(m.sparepartChecks?.gsCreated) &&
+    m.status !== 'Diperiksa Logistik' &&
+    Boolean(m.sentToPmAt);
+
+  // Calendar day counts & status markers
   const calendarDayData = useMemo(() => {
     const map: Record<string, CalendarDayBadge> = {};
+    const spareTracker: Record<string, { count: number; allDone: boolean }> = {};
+
     for (const mro of mros) {
       if (mro.status === 'Ditolak') continue;
       if (activeTab === 'gs' && mro.type !== 'kimia') continue;
       if (activeTab === 'sparepart' && mro.type !== 'sparepart') continue;
       const key = toLocalDateKey(mro.requestedAt);
-      if (!map[key]) {
-        map[key] = {
-          count: 1,
-          gsDone: activeTab === 'gs' ? gsDailyMap[key]?.status === 'Sudah Input GS' : false,
-        };
+
+      if (activeTab === 'sparepart') {
+        const isDone = isSparepartComplete(mro);
+        if (!spareTracker[key]) {
+          spareTracker[key] = { count: 1, allDone: isDone };
+        } else {
+          spareTracker[key].count += 1;
+          spareTracker[key].allDone = spareTracker[key].allDone && isDone;
+        }
       } else {
-        map[key].count += 1;
+        if (!map[key]) {
+          map[key] = {
+            count: 1,
+            gsDone: activeTab === 'gs' ? gsDailyMap[key]?.status === 'Sudah Input GS' : false,
+          };
+        } else {
+          map[key].count += 1;
+        }
       }
     }
+
+    if (activeTab === 'sparepart') {
+      for (const [key, info] of Object.entries(spareTracker)) {
+        map[key] = {
+          count: info.count,
+          gsDone: info.allDone,
+          title: info.allDone
+            ? `${info.count} MRO · Lengkap (Kartu Stok, GS, & Kirim PM)`
+            : `${info.count} MRO · Belum lengkap (Kartu Stok / GS / Kirim PM)`,
+        };
+      }
+    }
+
     return map;
   }, [mros, activeTab, gsDailyMap]);
 
@@ -211,9 +243,7 @@ export function LogisticsDashboard({
         sparepartScope === 'date' ? toLocalDateKey(m.requestedAt) === selectedDate : true
       )
       .filter((m) => {
-        const done =
-          Boolean(m.sparepartChecks?.stockCardUpdated) &&
-          Boolean(m.sparepartChecks?.gsCreated);
+        const done = isSparepartComplete(m);
         if (sparepartProgressFilter === 'belum') return !done;
         if (sparepartProgressFilter === 'selesai') return done;
         return true;
@@ -227,7 +257,7 @@ export function LogisticsDashboard({
         (m) =>
           m.type === 'sparepart' &&
           m.status !== 'Ditolak' &&
-          !(m.sparepartChecks?.stockCardUpdated && m.sparepartChecks?.gsCreated)
+          !isSparepartComplete(m)
       ).length,
     [mros]
   );
@@ -448,9 +478,22 @@ export function LogisticsDashboard({
               subtitle={
                 activeTab === 'gs'
                   ? 'Angka = jumlah MRO kimia · Hijau = Sudah Input GS'
-                  : 'Angka = jumlah MRO sparepart'
+                  : 'Angka = jumlah MRO sparepart · Hijau = Lengkap semua'
               }
             />
+
+            {activeTab === 'sparepart' && (
+              <div className="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 flex flex-col gap-1.5 text-xs text-slate-700">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-slate-300 shrink-0" />
+                  <span>Belum lengkap (minimal 1 belum Kartu Stok / GS / Kirim PM)</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-emerald-200 border border-emerald-400 shrink-0" />
+                  <span>Lengkap semua (Kartu Stok, GS, &amp; Kirim PM)</span>
+                </span>
+              </div>
+            )}
 
             <div className="flex items-center gap-2">
               <button

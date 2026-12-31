@@ -208,20 +208,12 @@ export function ReportsView({ onNotify }: ReportsViewProps) {
     [monthlyMatrixRows, categoryTab]
   );
 
-  const handleApplyPreset = (preset: '7days' | 'nov2026' | 'dec2026') => {
-    if (preset === 'nov2026') {
-      setStartDate('2026-11-01');
-      setEndDate('2026-11-30');
-    } else if (preset === 'dec2026') {
-      setStartDate('2026-12-01');
-      setEndDate('2026-12-31');
-    } else {
-      const end = new Date();
-      const start = new Date();
-      start.setDate(end.getDate() - 6);
-      setStartDate(toLocalDateKey(start));
-      setEndDate(toLocalDateKey(end));
-    }
+  const handleResetLast7Days = () => {
+    const end = new Date();
+    const start = new Date();
+    start.setDate(end.getDate() - 6);
+    setStartDate(toLocalDateKey(start));
+    setEndDate(toLocalDateKey(end));
   };
 
   const handleExportRangeExcel = () => {
@@ -425,24 +417,10 @@ export function ReportsView({ onNotify }: ReportsViewProps) {
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => handleApplyPreset('7days')}
-                  className="min-h-[34px] px-2.5 py-1 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg cursor-pointer"
+                  onClick={handleResetLast7Days}
+                  className="min-h-[34px] px-3 py-1 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg cursor-pointer"
                 >
                   7 Hari Terakhir
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleApplyPreset('nov2026')}
-                  className="min-h-[34px] px-2.5 py-1 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg cursor-pointer"
-                >
-                  Nov 2026
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleApplyPreset('dec2026')}
-                  className="min-h-[34px] px-2.5 py-1 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg cursor-pointer"
-                >
-                  Des 2026
                 </button>
               </div>
             </div>
